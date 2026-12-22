@@ -1,23 +1,20 @@
-import { View, Text, Image, Alert } from 'react-native';
-import { React, useState } from 'react';
+import { View, Text, Image, Alert, ScrollView, TouchableOpacity } from 'react-native';
+import { useState } from 'react';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { ScrollView } from 'react-native';
-import { router, useLocalSearchParams, Link } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import logo1 from '../../assets/icons/logo1.png';
 import FormField from '../../components/FormField';
 import CustomButton from '../../components/CustomButton';
-import { createUser } from '../../lib/supabase';
+import GoogleButton from '../../components/GoogleButton';
+import { supabase } from '../../lib/supabase';
+import { signInWithGoogle } from '../../lib/googleAuth';
 import { useGlobalContext } from '../../context/GlobalProvider';
+import { afterAuth, leaveAuth } from '../../hooks/useRequireAuth';
 
 export default function SignUp() {
-    const { language, city, genres } = useLocalSearchParams();
-
-    // ─── DEBUG : à retirer après test ─────────────────────────────────────────
-    console.log('🌍 SIGN-UP PARAMS REÇUS:', { language, city, genres });
-    // ──────────────────────────────────────────────────────────────────────────
-
-    const genresArray = genres ? genres.split(',').filter(Boolean) : [];
-    const { setUser, setIsLoggedIn } = useGlobalContext();
+    const { completeAuth } = useGlobalContext();
+    // Where to go after login (e.g. /book/123), passed by the auth gate
+    const { next } = useLocalSearchParams();
 
     const [form, setForm] = useState({
         username: '',
@@ -25,6 +22,7 @@ export default function SignUp() {
         password: ''
     });
     const [isSubmitting, setIsSubmitting] = useState(false);
+    const [googleLoading, setGoogleLoading] = useState(false);
 
     const submit = async () => {
         if (!form.username || !form.email || !form.password) {
@@ -32,39 +30,44 @@ export default function SignUp() {
             return;
         }
 
-        // ─── DEBUG : à retirer après test ─────────────────────────────────────
-        console.log('📤 PAYLOAD ENVOYÉ À createUser:', {
-            username: form.username,
-            email: form.email,
-            city,
-            language,
-            genres: genresArray,
-        });
-        // ──────────────────────────────────────────────────────────────────────
-
         setIsSubmitting(true);
         try {
-            const result = await createUser({
-                username: form.username,
+            const { data, error } = await supabase.auth.signUp({
                 email: form.email,
                 password: form.password,
-                city,
-                language,
-                genres: genresArray,
             });
+            if (error) throw error;
 
-            // ─── DEBUG : à retirer après test ─────────────────────────────────
-            console.log('✅ USER CRÉÉ EN DB:', result);
-            // ──────────────────────────────────────────────────────────────────
+            // Email confirmation enabled in Supabase: no session until the link is clicked
+            if (!data.session) {
+                Alert.alert(
+                    'Vérifie ta boîte mail',
+                    'Clique sur le lien de confirmation, puis connecte-toi.'
+                );
+                router.replace({ pathname: '/(auth)/sign-in', params: next ? { next } : {} });
+                return;
+            }
 
-            setUser(result);
-            setIsLoggedIn(true);
-            router.replace('/home');
+            const profile = await completeAuth(data.user, { username: form.username });
+            afterAuth(profile, next);
         } catch (error) {
-            console.log('❌ ERREUR CREATE USER:', error.message);
             Alert.alert('Error', error.message);
         } finally {
             setIsSubmitting(false);
+        }
+    };
+
+    const handleGoogle = async () => {
+        setGoogleLoading(true);
+        try {
+            const result = await signInWithGoogle();
+            if (!result) return;
+            const profile = await completeAuth(result.user);
+            afterAuth(profile, next);
+        } catch (e) {
+            Alert.alert('Erreur', e.message);
+        } finally {
+            setGoogleLoading(false);
         }
     };
 
@@ -72,40 +75,38 @@ export default function SignUp() {
         <SafeAreaView className="bg-primary h-full">
             <ScrollView keyboardShouldPersistTaps="handled">
                 <View className="w-full justify-items-center min-h-[70vh] px-4 my-6">
-                    <Image
-                        source={logo1}
-                        className="w-[115px] h-[70px] ml-0 mt-0 justify-start"
-                        resizeMode='contain'
-                    />
-                    <Text className="text-2xl text-white text-semibold justify-center mt-5 font-psemibold ml-10">
-                        Sign up to BookFlow
+                    <View className="flex-row items-center justify-between">
+                        <Image
+                            source={logo1}
+                            className="w-[115px] h-[70px]"
+                            resizeMode='contain'
+                        />
+                        <TouchableOpacity onPress={() => leaveAuth()} hitSlop={12}>
+                            <Text className="text-gray-100 text-2xl">✕</Text>
+                        </TouchableOpacity>
+                    </View>
+
+                    <Text className="text-2xl text-white justify-center mt-5 font-psemibold">
+                        Crée ton compte BookFlow
                     </Text>
 
-                    {/* Recap langue + ville */}
-                    {(language || city) && (
-                        <View className="flex-row gap-2 mt-3">
-                            {language && (
-                                <View className="bg-black-200 px-3 py-1 rounded-full">
-                                    <Text className="text-secondary-100 font-pmedium text-sm">
-                                        {language === 'fr' ? '🇫🇷 Français' : language === 'ru' ? '🇷🇺 Русский' : '🇬🇧 English'}
-                                    </Text>
-                                </View>
-                            )}
-                            {city && (
-                                <View className="bg-black-200 px-3 py-1 rounded-full">
-                                    <Text className="text-secondary-100 font-pmedium text-sm">
-                                        📍 {city}
-                                    </Text>
-                                </View>
-                            )}
-                        </View>
-                    )}
+                    <GoogleButton
+                        onPress={handleGoogle}
+                        isLoading={googleLoading}
+                        containerStyles="mt-8"
+                    />
+
+                    <View className="flex-row items-center mt-8" style={{ gap: 12 }}>
+                        <View className="flex-1 h-[1px] bg-gray-100 opacity-20" />
+                        <Text className="text-gray-100 font-pregular text-sm">ou</Text>
+                        <View className="flex-1 h-[1px] bg-gray-100 opacity-20" />
+                    </View>
 
                     <FormField
                         title="Username"
                         value={form.username}
                         onChangeText={(text) => setForm({ ...form, username: text })}
-                        otherStyles="mt-10"
+                        otherStyles="mt-4"
                     />
 
                     <FormField
@@ -132,11 +133,13 @@ export default function SignUp() {
 
                     <View className="justify-center pt-5 flex-row gap-2">
                         <Text className="text-lg text-gray-200 font-pregular">
-                            Have an account already?
+                            Déjà un compte ?
                         </Text>
-                        <Link href="/sign-in" className='text-lg font-psemibold text-secondary-200'>
-                            Sign in
-                        </Link>
+                        <TouchableOpacity onPress={() => router.replace({ pathname: '/(auth)/sign-in', params: next ? { next } : {} })}>
+                            <Text className="text-lg font-psemibold text-secondary-200">
+                                Se connecter
+                            </Text>
+                        </TouchableOpacity>
                     </View>
                 </View>
             </ScrollView>

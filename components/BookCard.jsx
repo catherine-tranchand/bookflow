@@ -1,5 +1,6 @@
 import { View, Text, Image, TouchableOpacity } from "react-native";
 import { useRouter } from "expo-router";
+import { useRequireAuth } from "../hooks/useRequireAuth";
 
 const OFFER_LABELS = {
   don: "🎁 Don",
@@ -18,8 +19,9 @@ const STATE_LABELS = {
   acceptable: "📖 Acceptable",
 };
 
-export default function BookCard({ book, match }) {
+export default function BookCard({ book, match, isMine = false }) {
   const router = useRouter();
+  const requireAuth = useRequireAuth();
   const creatorName = book.creator?.username ?? "…";
   const city = book.city ?? book.creator?.city ?? "";
 
@@ -35,7 +37,11 @@ export default function BookCard({ book, match }) {
 
   return (
     <TouchableOpacity
-      onPress={() => router.push(`/book/${book.id}`)}
+      onPress={() => {
+        // Guests must sign in first; they land on this book afterwards
+        const path = `/book/${book.id}`;
+        requireAuth(() => router.push(path), { next: path });
+      }}
       activeOpacity={0.7}
       className="flex-row bg-black-200 rounded-2xl p-3 mb-3"
       style={{ borderWidth: 1, borderColor: "rgba(255,255,255,0.06)" }}
@@ -59,7 +65,44 @@ export default function BookCard({ book, match }) {
       {/* Infos */}
       <View className="flex-1 min-w-0 justify-between">
         <View>
-          {match && (
+          {(book.status === 'given' || book.status === 'sold') && (
+            <View
+              className="flex-row items-center self-start rounded-lg px-2 py-1 mb-1.5"
+              style={{ backgroundColor: 'rgba(76,175,80,0.15)' }}
+            >
+              <Text className="font-pmedium" style={{ fontSize: 11, color: '#81C784' }}>
+                {book.status === 'sold' ? '✓ Vendu' : '✓ Remis'}
+              </Text>
+            </View>
+          )}
+
+          {book.status === 'reserved' && (
+            <View
+              className="flex-row items-center self-start rounded-lg px-2 py-1 mb-1.5"
+              style={{ backgroundColor: 'rgba(255,255,255,0.08)' }}
+            >
+              <Text className="text-gray-100 font-pmedium" style={{ fontSize: 11 }}>
+                🔒 Réservé
+              </Text>
+            </View>
+          )}
+
+          {isMine && (
+            <View
+              className="flex-row items-center self-start rounded-lg px-2 py-1 mb-1.5"
+              style={{
+                backgroundColor: "rgba(205,205,224,0.12)",
+                borderWidth: 1,
+                borderColor: "rgba(205,205,224,0.35)",
+              }}
+            >
+              <Text className="text-gray-100 font-pmedium" style={{ fontSize: 11 }}>
+                👤 Propriétaire
+              </Text>
+            </View>
+          )}
+
+          {match && !isMine && (
             <View
               className="flex-row items-center self-start rounded-lg px-2 py-1 mb-1.5"
               style={{

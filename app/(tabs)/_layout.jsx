@@ -5,6 +5,7 @@ import { Tabs } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useGlobalContext } from '../../context/GlobalProvider';
 import { useUnreadCount } from '../../hooks/useUnreadCount';
+import { useAuthTabListener } from '../../hooks/useRequireAuth';
 
 // ─── Badge component pour le tab Messages ────────────────────────────────────
 function MessagesTabIcon({ color, focused, unreadCount }) {
@@ -50,13 +51,18 @@ function MessagesTabIcon({ color, focused, unreadCount }) {
 export default function TabLayout() {
   const { user } = useGlobalContext();
   const { count: unreadCount } = useUnreadCount(user?.id);
+  // Messages, Add Book and Profile need an account; guests get the auth screen
+  const authOnly = useAuthTabListener();
 
   return (
     <Tabs
       screenOptions={{
-        tabBarActiveTintColor: '#ffd33d',
+        tabBarActiveTintColor: '#FF9C01',
+        tabBarInactiveTintColor: '#CDCDE0',
         tabBarStyle: {
           backgroundColor: '#161622',
+          borderTopColor: '#232533',
+          borderTopWidth: 1,
         },
       }}
     >
@@ -78,6 +84,7 @@ export default function TabLayout() {
       {/* ✨ NOUVEAU TAB MESSAGES */}
       <Tabs.Screen
         name="messages"
+        listeners={authOnly}
         options={{
           title: 'Messages',
           headerShown: false,
@@ -93,6 +100,7 @@ export default function TabLayout() {
 
       <Tabs.Screen
         name="addbook"
+        listeners={authOnly}
         options={{
           title: 'Add Book',
           headerShown: false,
@@ -123,6 +131,7 @@ export default function TabLayout() {
 
       <Tabs.Screen
         name="profile"
+        listeners={authOnly}
         options={{
           title: 'Profile',
           headerShown: false,

@@ -1,28 +1,27 @@
 import { useState } from 'react';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ScrollView, Text, View, TouchableOpacity, Alert } from 'react-native';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router } from 'expo-router';
 import CustomButton from '../../components/CustomButton';
+import { useGlobalContext } from '../../context/GlobalProvider';
 import { CITIES } from '../../constants/cities';
 
 
 
 
 export default function CitySelection() {
-  const { language } = useLocalSearchParams();
-  const [city, setCity] = useState(null);
+  const { city: storedCity, setCity: saveCity } = useGlobalContext();
+  const [city, setCity] = useState(storedCity);
 
-  const handleContinue = () => {
+  const handleContinue = async () => {
     if (!city) {
       Alert.alert('Please select a city to continue.');
       return;
     }
 
-    // Save the city and proceed to the next step (e.g., sign-up)
-    router.push({
-      pathname: '/(auth)/genreselection',
-      params: { language, city },
-    });
+    // Saved on the device; guests browse straight away, no account needed
+    await saveCity(city);
+    router.replace('/home');
   };
 
   return (

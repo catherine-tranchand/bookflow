@@ -4,13 +4,16 @@ import {
   ActivityIndicator, Alert, TextInput,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useLocalSearchParams, useRouter, useFocusEffect } from 'expo-router';
+import { useLocalSearchParams, useRouter, useFocusEffect, Redirect } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import {
   getBookById, updateBook, deleteBook, toggleWishlist, isInWishlist,
 } from '../../lib/supabase';
 import { getOrCreateConversation } from '../../lib/chat'; // ✨ AJOUT
+import { getActiveReservation, requestReservation } from '../../lib/reservations';
+import ReservationPanel from '../../components/ReservationPanel';
 import { useGlobalContext } from '../../context/GlobalProvider';
+import { useRequireAuth, authHref } from '../../hooks/useRequireAuth';
 import FormField from '../../components/FormField';
 import CustomButton from '../../components/CustomButton';
 import {
@@ -130,7 +133,8 @@ const Badge = ({ label, accent = 'secondary' }) => {
 export default function BookDetail() {
   const { id } = useLocalSearchParams();
   const router = useRouter();
-  const { user, setUser } = useGlobalContext();
+  const { user, setUser, isLoggedIn, isLoading: authLoading } = useGlobalContext();
+  const requireAuth = useRequireAuth();
 
   const [book, setBook] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -139,6 +143,8 @@ export default function BookDetail() {
   const [deleting, setDeleting] = useState(false);
   const [wishLoading, setWishLoading] = useState(false);
   const [contactLoading, setContactLoading] = useState(false); // ✨ AJOUT
+  const [reservation, setReservation] = useState(null);
+  const [reserving, setReserving] = useState(false);
 
   const [form, setForm] = useState(null);
   const [editImage, setEditImage] = useState(null);
@@ -147,13 +153,19 @@ export default function BookDetail() {
     try {
       const data = await getBookById(id);
       setBook(data);
+      // Reservations are only visible to the two people involved
+      if (isLoggedIn) {
+        setReservation(await getActiveReservation(id).catch(() => null));
+      } else {
+        setReservation(null);
+      }
     } catch (err) {
       console.error('getBookById error:', err);
       Alert.alert('Erreur', 'Impossible de charger ce livre');
     } finally {
       setLoading(false);
     }
-  }, [id]);
+  }, [id, isLoggedIn]);
 
   useFocusEffect(
     useCallback(() => {
@@ -168,7 +180,7 @@ export default function BookDetail() {
   const isBookVente = book?.offer_type === 'vente';
 
   const handleToggleWishlist = async () => {
-    if (!user?.id || wishLoading) return;
+    if (!requireAuth() || !user?.id || wishLoading) return;
     try {
       setWishLoading(true);
       const newWishlist = await toggleWishlist(user.id, id);
@@ -180,12 +192,34 @@ export default function BookDetail() {
     }
   };
 
+  const handleReserve = () => {
+    if (!requireAuth() || !user?.id || reserving) return;
+    Alert.alert(
+      'Réserver ce livre ?',
+      'Le propriétaire recevra ta demande et pourra l’accepter. Vous fixerez ensuite le rendez-vous dans la discussion.',
+      [
+        { text: 'Annuler', style: 'cancel' },
+        {
+          text: 'Réserver',
+          onPress: async () => {
+            setReserving(true);
+            try {
+              await requestReservation(book, user.id);
+              await fetchBook();
+            } catch (e) {
+              Alert.alert('Erreur', e.message);
+            } finally {
+              setReserving(false);
+            }
+          },
+        },
+      ]
+    );
+  };
+
   // ✨ AJOUT : handler du bouton Contacter
   const handleContact = async () => {
-    if (!user?.id) {
-      Alert.alert('Connexion requise', 'Connecte-toi pour contacter');
-      return;
-    }
+    if (!requireAuth() || !user?.id) return;
     if (user.id === book.creator_id) {
       Alert.alert('Oups', "C'est ton propre livre !");
       return;
@@ -327,6 +361,11 @@ export default function BookDetail() {
       ]
     );
   };
+
+  // Book details are for members only (covers direct links too)
+  if (!authLoading && !isLoggedIn) {
+    return <Redirect href={authHref(`/book/${id}`)} />;
+  }
 
   if (loading) {
     return (
@@ -552,7 +591,7 @@ export default function BookDetail() {
               )}
             </View>
 
-            {!isOwner && user?.id && (
+            {!isOwner && (
               <TouchableOpacity
                 onPress={handleToggleWishlist}
                 disabled={wishLoading}
@@ -689,6 +728,8 @@ export default function BookDetail() {
           ) : null}
         </View>
 
+        <ReservationPanel book={book} reservation={reservation} userId={user?.id} onChange={fetchBook} />
+
         {/* ✨ MODIFIÉ : Boutons d'action (non-owner) */}
         {!isOwner && (
           <View className="px-5 mt-8 flex-row" style={{ gap: 10 }}>
@@ -713,16 +754,19 @@ export default function BookDetail() {
               )}
             </TouchableOpacity>
 
-            {isBookVente && (
+            {(!book.status || book.status === 'available') && !reservation && (
               <TouchableOpacity
-                onPress={() => Alert.alert('Bientôt disponible', "L'achat en ligne sera activé prochainement 🛒")}
+                onPress={handleReserve}
+                disabled={reserving}
                 activeOpacity={0.85}
                 className="flex-1 rounded-xl py-4 items-center"
-                style={{ backgroundColor: '#FF9C01' }}
+                style={{ backgroundColor: '#FF9C01', opacity: reserving ? 0.6 : 1 }}
               >
-                <Text className="text-primary font-pbold text-sm">
-                  Acheter
-                </Text>
+                {reserving ? (
+                  <ActivityIndicator size="small" color="#161622" />
+                ) : (
+                  <Text className="text-primary font-pbold text-sm">Réserver</Text>
+                )}
               </TouchableOpacity>
             )}
           </View>

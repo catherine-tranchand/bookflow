@@ -22,6 +22,8 @@ import { useLocalSearchParams, useRouter, Stack } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useGlobalContext } from '../../context/GlobalProvider';
 import { supabase } from '../../lib/supabase';
+import { getActiveReservation } from '../../lib/reservations';
+import ReservationPanel from '../../components/ReservationPanel';
 
 
 // ─── Formatage horaire FR ─────────────────────────────────────────────────────
@@ -61,6 +63,26 @@ export default function ChatScreen() {
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
+  const [reservation, setReservation] = useState(null);
+
+  // Reservation for this conversation's book, shown above the messages
+  const loadReservation = useCallback(async (convo) => {
+    if (!convo?.book_id) return;
+    try {
+      setReservation(await getActiveReservation(convo.book_id));
+    } catch {
+      setReservation(null);
+    }
+  }, []);
+
+  const refreshReservation = useCallback(async () => {
+    if (!conversationId || !user?.id) return;
+    const convo = await fetchConversationDetails(conversationId, user.id).catch(() => null);
+    if (convo) {
+      setConversation(convo);
+      await loadReservation(convo);
+    }
+  }, [conversationId, user?.id, loadReservation]);
 
   
   // ─── Chargement initial + Realtime ──────────────────────────────────────────
@@ -78,6 +100,7 @@ export default function ChatScreen() {
         ]);
         if (cancelled) return;
         setConversation(convo);
+        loadReservation(convo);
         setMessages(msgs);
         await markMessagesAsRead(conversationId, user.id);
       } catch (error) {
@@ -108,6 +131,7 @@ export default function ChatScreen() {
             return [...prev, newMsg];
           });
           if (newMsg.sender_id !== user.id) {
+            refreshReservation();
             markMessagesAsRead(conversationId, user.id);
           }
         }
@@ -276,6 +300,22 @@ export default function ChatScreen() {
           </View>
         </View>
       </View>
+
+      {conversation?.books && (
+        <ReservationPanel
+          compact
+          hideChatLink
+          book={{
+            id: conversation.book_id,
+            creator_id: conversation.seller_id,
+            status: conversation.books.status,
+            offer_type: conversation.books.offer_type,
+          }}
+          reservation={reservation}
+          userId={user?.id}
+          onChange={refreshReservation}
+        />
+      )}
 
       {/* ─── MESSAGES + INPUT ───────────────────────────────────────────── */}
       <KeyboardAvoidingView

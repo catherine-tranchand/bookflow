@@ -11,6 +11,7 @@ import { useGlobalContext } from "../../context/GlobalProvider";
 import BookCard from "../../components/BookCard";
 import { CITIES } from '../../constants/cities';
 import { getWishlistMatches } from '../../lib/wishlist';
+import { useRequireAuth } from '../../hooks/useRequireAuth';
 
 // ─── Données filtres ───────────────────────────────────────────────────────────
 const FILTERS = {
@@ -40,9 +41,10 @@ const FILTERS = {
 },
 };
 
+// "Près de moi" = city filter; "Tous les livres" = every city
 const TABS = [
-  { key: "recent", label: "Récents" },
   { key: "nearby", label: "Près de moi" },
+  { key: "all", label: "Tous les livres" },
   { key: "wishlist", label: "Ma wishlist" },
 ];
 
@@ -145,16 +147,22 @@ function FilterButton({ filterKey, selected, onPress, disabled }) {
 
 // ─── Screen ────────────────────────────────────────────────────────────────────
 export default function HomeScreen() {
-  const { user } = useGlobalContext();
+  const { user, isLoggedIn, city: storedCity } = useGlobalContext();
+  const requireAuth = useRequireAuth();
   const [books, setBooks] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [search, setSearch] = useState("");
-  const [activeTab, setActiveTab] = useState("recent");
+  const [activeTab, setActiveTab] = useState("nearby");
 
   const [matches, setMatches] = useState(new Map());
 
-  const [selected, setSelected] = useState({ offerType: "all", delivery: "all", city: "all" });
+  // Default city filter = city chosen during onboarding (still changeable to "Toutes")
+  const [selected, setSelected] = useState(() => ({
+    offerType: "all",
+    delivery: "all",
+    city: storedCity && CITIES.includes(storedCity) ? storedCity : "all",
+  }));
   const [openSheet, setOpenSheet] = useState(null);
 
   // Règle métier : si offre = don ou échange, le filtre Remise n'a pas de sens
@@ -163,14 +171,15 @@ export default function HomeScreen() {
 
   const fetchBooks = useCallback(async () => {
     try {
-      const matchMap = await getWishlistMatches();
+      // Wishlist matching needs a session; guests just get no matches
+      const matchMap = isLoggedIn ? await getWishlistMatches() : new Map();
       setMatches(matchMap);
 
       let docs = await getBooks({
         offerType: selected.offerType !== "all" ? selected.offerType : undefined,
         delivery: selected.delivery !== "all" && !deliveryDisabled ? selected.delivery : undefined,
-        city: selected.city !== "all" ? selected.city : undefined,
-        excludeUserId: user?.id,
+        city: activeTab !== "all" && selected.city !== "all" ? selected.city : undefined,
+        // Own books stay in the feed while the catalog is small (marked "Propriétaire")
       });
 
       if (search.trim()) {
@@ -193,7 +202,7 @@ export default function HomeScreen() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [selected, search, activeTab, user?.wishlist, deliveryDisabled]);
+  }, [selected, search, activeTab, user?.wishlist, user?.id, isLoggedIn, deliveryDisabled]);
 
   useFocusEffect(
     useCallback(() => {
@@ -285,7 +294,11 @@ export default function HomeScreen() {
         {TABS.map((tab) => (
           <TouchableOpacity
             key={tab.key}
-            onPress={() => setActiveTab(tab.key)}
+            onPress={() =>
+              tab.key === "wishlist"
+                ? requireAuth(() => setActiveTab(tab.key))
+                : setActiveTab(tab.key)
+            }
             className="mr-5 py-2.5"
             style={{ borderBottomWidth: 2, borderColor: activeTab === tab.key ? "#FF9C01" : "transparent" }}
           >
@@ -306,7 +319,7 @@ export default function HomeScreen() {
           data={books}
           keyExtractor={(item) => item.id}
           renderItem={({ item }) => (
-            <BookCard book={item} match={matches.get(item.id)} />
+            <BookCard book={item} match={matches.get(item.id)} isMine={!!user?.id && item.creator_id === user.id} />
           )}
           contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 12, paddingBottom: 100 }}
           showsVerticalScrollIndicator={false}

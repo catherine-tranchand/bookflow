@@ -71,7 +71,7 @@ import { useEffect, useState } from 'react';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ScrollView, Text, View, Image, TouchableOpacity, Alert } from 'react-native';
-import { router } from 'expo-router';
+import { router, useIsFocused } from 'expo-router';
 import { useGlobalContext } from '../context/GlobalProvider';
 import CustomButton from '../components/CustomButton';
 
@@ -84,28 +84,36 @@ const languages = [
 
 
 export default function Index() {
-  const { isLoading, isLoggedIn, setIsLoggedIn } = useGlobalContext();
+  const { isLoading, language: storedLanguage, city: storedCity, setLanguage: saveLanguage } = useGlobalContext();
   const [language, setLanguage] = useState(null);
+  const isFocused = useIsFocused();
+  const hasPrefs = Boolean(storedLanguage && storedCity);
 
   useEffect(() => {
-    // If already logged in, navigate to home page
-    if (!isLoading && isLoggedIn) {
-      router.replace('/home'); // Navigate to the home page if logged in
-    }
-  }, [isLoading, isLoggedIn]);
+    // Language and city already chosen: straight to home, logged in or not.
+    // Only while this screen is visible, so it never interrupts a screen pushed on top.
+    if (isFocused && !isLoading && hasPrefs) router.replace('/home');
+  }, [isFocused, isLoading, hasPrefs]);
 
-  const handleContinue = () => {
+  useEffect(() => {
+    if (storedLanguage) setLanguage(storedLanguage);
+  }, [storedLanguage]);
+
+  const handleContinue = async () => {
     if (!language) {
       Alert.alert('Please select language to continue');
       return;
     }
 
-    // Navigate to the onboarding screen with the selected language
-    router.push({
-      pathname: '/(auth)/cityselection',
-      params: { language },
-    });
+    // Saved on the device; no account needed to browse
+    await saveLanguage(language);
+    router.push('/(auth)/cityselection');
   };
+
+  // Avoid flashing the language picker before the redirect
+  if (isLoading || hasPrefs) {
+    return <SafeAreaView className="bg-primary h-full" />;
+  }
 
   return (
     <SafeAreaView className="bg-primary h-full">
@@ -159,7 +167,7 @@ export default function Index() {
           {/* Sign-in Button */}
           <CustomButton
             title="Sign In"
-            handlePress={() => router.push('/sign-in')}
+            handlePress={() => router.push('/(auth)/sign-in')}
             containerStyles="w-full mt-6"
           />
         </View>

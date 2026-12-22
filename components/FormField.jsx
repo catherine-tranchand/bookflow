@@ -17,9 +17,11 @@ export default function FormField({
   const eye = require("../assets/icons/eye.png");
   const eyehide = require("../assets/icons/eyehide.png");
 
+  // No space-y-* here: NativeWind re-mounts children of space-y containers on re-render,
+  // which drops TextInput focus after the first keystroke.
   return (
-    <View className={`space-y-2 ${otherStyles}`}>
-      <Text className="text-base text-gray-200 font-pmedium">{title}</Text>
+    <View className={otherStyles}>
+      <Text className="text-base text-gray-200 font-pmedium mb-2">{title}</Text>
 
       <View className="border-2 border-black-200 w-full h-16 px-4 bg-black-200 rounded-2xl flex-row items-center justify-between">
         
@@ -33,6 +35,7 @@ export default function FormField({
               placeholderTextColor="#7b7b8b"
               onChangeText={onChangeText}  
               secureTextEntry={title === 'Password' && !shownPassword}
+              keyboardAppearance="dark"
               {...props}
             />
             {title === 'Password' && (

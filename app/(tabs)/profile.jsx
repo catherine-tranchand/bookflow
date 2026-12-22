@@ -1,5 +1,7 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
+import { useFocusEffect } from 'expo-router';
 import { View, Text, ScrollView, TouchableOpacity, TextInput, Alert, Image, ActivityIndicator, Keyboard } from 'react-native';
+import AutocompleteField from '../../components/AutocompleteField';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useGlobalContext } from '../../context/GlobalProvider';
 import { router } from 'expo-router';
@@ -48,13 +50,21 @@ export default function Profile() {
   const [selectedGenres, setSelectedGenres] = useState(userGenres);
   const [myBooks, setMyBooks] = useState([]); 
 
-  useEffect(() => {
-    if (user?.id) {
+  // Reload on every visit: the Profile tab stays mounted, so a book added
+  // from Add Book would otherwise not show up until the app restarts.
+  useFocusEffect(
+    useCallback(() => {
+      if (!user?.id) { setMyBooks([]); return; }
+      let active = true;
       getUserBooks(user.id)
-      .then(setMyBooks)
-      .catch((e) => console.log('getUsersBooks error', e.message));
-    }
-  }, [user?.id]);
+        .then((books) => { if (active) setMyBooks(books ?? []); })
+        .catch((e) => {
+          console.log('getUserBooks error', e.message);
+          Alert.alert('Erreur', `Impossible de charger tes livres : ${e.message}`);
+        });
+      return () => { active = false; };
+    }, [user?.id])
+  );
 
   useEffect(() => {
     if (user?.id) {
@@ -86,8 +96,8 @@ export default function Profile() {
     );
   };
 
-  const handleAddWishlist = async () => {
-    const clean = wishlistInput.trim();
+  const handleAddWishlist = async (text = wishlistInput) => {
+    const clean = text.trim();
     if (!clean || addingWishlist) return;
 
     setAddingWishlist(true);
@@ -262,21 +272,21 @@ export default function Profile() {
             </View>
 
             {isEditing && (
-              <View className="flex-row items-center gap-2 mb-3">
-                <TextInput
+              <View className="flex-row items-start gap-2 mb-3">
+                {/* Open Library suggestions: picking one adds the exact title */}
+                <AutocompleteField
                   value={wishlistInput}
                   onChangeText={setWishlistInput}
-                  onSubmitEditing={handleAddWishlist}
-                  returnKeyType="done"
+                  onSelectBook={(book) => handleAddWishlist(book.title)}
+                  onSubmitEditing={() => handleAddWishlist()}
                   editable={!addingWishlist}
                   placeholder="Ex: Мастер и Маргарита"
-                  placeholderTextColor="#CDCDE0"
-                  className="flex-1 bg-black-200 text-white font-pregular px-4 py-3 rounded-xl border border-gray-100"
+                  otherStyles="flex-1"
                 />
                 <TouchableOpacity
-                  onPress={handleAddWishlist}
+                  onPress={() => handleAddWishlist()}
                   disabled={addingWishlist || !wishlistInput.trim()}
-                  className="bg-secondary-100 rounded-xl px-5 py-3"
+                  className="bg-secondary-100 rounded-2xl px-5 h-16 items-center justify-center"
                   style={{ opacity: addingWishlist || !wishlistInput.trim() ? 0.4 : 1 }}
                 >
                   {addingWishlist ? (
@@ -316,17 +326,24 @@ export default function Profile() {
           {/* ── Mes livres ── */}
           <View className="mb-6">
             <View className="flex-row justify-between items-center mb-3">
-              <Text className="text-white font-psemibold text-lg">📖 Mes livres</Text>
-              <TouchableOpacity onPress={() => router.push('/(tabs)/add-book')}>
+              <TouchableOpacity onPress={() => router.push('/my-books')} className="flex-row items-center">
+                <Text className="text-white font-psemibold text-lg">📖 Mes livres</Text>
+                {myBooks.length > 0 && (
+                  <Text className="text-gray-100 font-pregular text-sm ml-2">({myBooks.length}) ›</Text>
+                )}
+              </TouchableOpacity>
+              <TouchableOpacity onPress={() => router.push('/addbook')}>
                 <Text className="text-secondary-100 font-pmedium text-sm">+ Ajouter</Text>
               </TouchableOpacity>
             </View>
 
             {myBooks && myBooks.length > 0 ? (
               <View className="flex-row flex-wrap gap-3">
-                {myBooks.map((book) => (
+                {myBooks.slice(0, 4).map((book) => (
                   <TouchableOpacity
                     key={book.id}
+                    onPress={() => router.push(`/book/${book.id}`)}
+                    activeOpacity={0.8}
                     className="bg-black-200 rounded-2xl overflow-hidden"
                     style={{ width: '47%' }}
                   >
@@ -343,6 +360,11 @@ export default function Profile() {
                     </View>
                   </TouchableOpacity>
                 ))}
+                {myBooks.length > 4 && (
+                  <TouchableOpacity onPress={() => router.push('/my-books')} className="w-full items-center py-2">
+                    <Text className="text-secondary-100 font-pmedium text-sm">Voir tous mes livres ({myBooks.length})</Text>
+                  </TouchableOpacity>
+                )}
               </View>
             ) : (
               <View className="bg-black-200 rounded-2xl p-6 items-center">
@@ -351,7 +373,7 @@ export default function Profile() {
                   Tu n'as pas encore ajouté de livres
                 </Text>
                 <TouchableOpacity
-                  onPress={() => router.push('/(tabs)/add-book')}
+                  onPress={() => router.push('/addbook')}
                   className="bg-secondary-100 px-6 py-2 rounded-xl mt-4"
                 >
                   <Text className="text-primary font-psemibold">Ajouter un livre</Text>

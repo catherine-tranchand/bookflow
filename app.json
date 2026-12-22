@@ -59,7 +59,13 @@
       ],
       "expo-web-browser",
       "expo-sqlite",
-      "expo-status-bar"
+      "expo-status-bar",
+      [
+        "@react-native-google-signin/google-signin/app.plugin.js",
+        {
+          "iosUrlScheme": "com.googleusercontent.apps.228779219798-8l2ijctnj5drbqeefdp2ugkfoh1uu42v"
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true
