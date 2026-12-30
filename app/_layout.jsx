@@ -40,7 +40,6 @@ export default function RootLayout() {
      <Stack.Screen name="book/[id]" options={{ headerShown: false }} /> 
      <Stack.Screen name="my-books" options={{ headerShown: false }} />
      
-    {/*<Stack.Screen name="/search/[query]" options={{ headerShown: false }} /> */}
     </Stack>
 
     </GlobalProvider>

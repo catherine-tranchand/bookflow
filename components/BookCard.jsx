@@ -1,33 +1,18 @@
 import { View, Text, Image, TouchableOpacity } from "react-native";
 import { useRouter } from "expo-router";
+import { useTranslation } from "react-i18next";
 import { useRequireAuth } from "../hooks/useRequireAuth";
-
-const OFFER_LABELS = {
-  don: "🎁 Don",
-  echange: "🔄 Échange",
-  vente: "💶 Vente",
-};
-
-const DELIVERY_LABELS = {
-  mains_propres: "🤝 Mains propres",
-  poste: "📮 Poste",
-};
-
-const STATE_LABELS = {
-  neuf: "✨ Neuf",
-  bon_etat: "👍 Bon état",
-  acceptable: "📖 Acceptable",
-};
 
 export default function BookCard({ book, match, isMine = false }) {
   const router = useRouter();
+  const { t } = useTranslation();
   const requireAuth = useRequireAuth();
   const creatorName = book.creator?.username ?? "…";
   const city = book.city ?? book.creator?.city ?? "";
 
-  const offerLabel = OFFER_LABELS[book.offer_type];
-  const deliveryLabel = DELIVERY_LABELS[book.delivery];
-  const stateLabel = STATE_LABELS[book.state];
+  const offerLabel = book.offer_type && t(`offer.${book.offer_type}`);
+  const deliveryLabel = book.delivery && t(`delivery.${book.delivery}`);
+  const stateLabel = book.state && t(`state.${book.state}`);
 
   // Pour une vente, on affiche le prix dans le badge offre : "💶 12 €"
   const isVente = book.offer_type === "vente";
@@ -71,7 +56,7 @@ export default function BookCard({ book, match, isMine = false }) {
               style={{ backgroundColor: 'rgba(76,175,80,0.15)' }}
             >
               <Text className="font-pmedium" style={{ fontSize: 11, color: '#81C784' }}>
-                {book.status === 'sold' ? '✓ Vendu' : '✓ Remis'}
+                {t(book.status === 'sold' ? 'card.sold' : 'card.given')}
               </Text>
             </View>
           )}
@@ -82,7 +67,7 @@ export default function BookCard({ book, match, isMine = false }) {
               style={{ backgroundColor: 'rgba(255,255,255,0.08)' }}
             >
               <Text className="text-gray-100 font-pmedium" style={{ fontSize: 11 }}>
-                🔒 Réservé
+                {t('card.reserved')}
               </Text>
             </View>
           )}
@@ -97,7 +82,7 @@ export default function BookCard({ book, match, isMine = false }) {
               }}
             >
               <Text className="text-gray-100 font-pmedium" style={{ fontSize: 11 }}>
-                👤 Propriétaire
+                {t('card.mine')}
               </Text>
             </View>
           )}
@@ -112,7 +97,7 @@ export default function BookCard({ book, match, isMine = false }) {
               }}
             >
               <Text className="text-secondary-100 font-pmedium" style={{ fontSize: 11 }}>
-                ✨ Dans ta wishlist
+                {t('card.inWishlist')}
               </Text>
             </View>
           )}

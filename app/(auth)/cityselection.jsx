@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ScrollView, Text, View, TouchableOpacity, Alert } from 'react-native';
 import { router } from 'expo-router';
+import { useTranslation } from 'react-i18next';
 import CustomButton from '../../components/CustomButton';
 import { useGlobalContext } from '../../context/GlobalProvider';
 import { CITIES } from '../../constants/cities';
@@ -10,12 +11,13 @@ import { CITIES } from '../../constants/cities';
 
 
 export default function CitySelection() {
+  const { t } = useTranslation();
   const { city: storedCity, setCity: saveCity } = useGlobalContext();
   const [city, setCity] = useState(storedCity);
 
   const handleContinue = async () => {
     if (!city) {
-      Alert.alert('Please select a city to continue.');
+      Alert.alert(t('city.pick'));
       return;
     }
 
@@ -31,10 +33,10 @@ export default function CitySelection() {
         <View className="w-full flex-1 px-4 justify-center items-center py-10">
 
           <Text className="text-3xl text-white font-pbold text-center">
-            📍 Where are you?
+            {t('city.title')}
           </Text>
           <Text className="text-sm text-white mt-3 text-center font-pregular">
-            This helps connect you with readers nearby
+            {t('city.subtitle')}
           </Text>
 
           {/* City grid */}
@@ -58,7 +60,7 @@ export default function CitySelection() {
           </View>
 
           <CustomButton
-            title="Continue →"
+            title={t('common.continue')}
             handlePress={handleContinue}
             containerStyles="w-full mt-12"
           />

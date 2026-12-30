@@ -1,6 +1,8 @@
 
 [functions.normalize-book]
 enabled = true
+# The function checks for a signed-in user itself (see isSignedIn in index.ts).
+# verify_jwt would also accept the public anon key, so it is not enough on its own.
 verify_jwt = false
 import_map = "./functions/normalize-book/deno.json"
 # Uncomment to specify a custom file path to the entrypoint.

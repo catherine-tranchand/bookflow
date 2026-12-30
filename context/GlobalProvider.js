@@ -1,6 +1,7 @@
 import { createContext, useContext, useState, useEffect, useCallback } from "react";
 import { getCurrentUser, ensureProfile, supabase } from "../lib/supabase";
 import { getGuestPrefs, saveGuestLanguage, saveGuestCity } from "../lib/guestPrefs";
+import { applyLanguage } from "../lib/i18n";
 
 
 const GlobalContext = createContext();
@@ -16,6 +17,9 @@ const GlobalProvider = ({ children }) => {
     // Guest prefs (AsyncStorage), available with or without a session
     const [language, setLanguageState] = useState(null);
     const [city, setCityState] = useState(null);
+
+    // The UI follows the chosen language
+    useEffect(() => { applyLanguage(language); }, [language]);
 
     const setLanguage = useCallback(async (value) => {
         setLanguageState(value);

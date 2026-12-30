@@ -1,14 +1,16 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useEffect } from 'react';
 import {
   View, Text, Image, ScrollView, TouchableOpacity,
   ActivityIndicator, Alert, TextInput,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter, useFocusEffect, Redirect } from 'expo-router';
+import { useTranslation } from 'react-i18next';
 import * as ImagePicker from 'expo-image-picker';
 import {
-  getBookById, updateBook, deleteBook, toggleWishlist, isInWishlist,
+  getBookById, updateBook, deleteBook,
 } from '../../lib/supabase';
+import { isBookInWishlist, setBookInWishlist, normalizeBook } from '../../lib/wishlist';
 import { getOrCreateConversation } from '../../lib/chat'; // ✨ AJOUT
 import { getActiveReservation, requestReservation } from '../../lib/reservations';
 import ReservationPanel from '../../components/ReservationPanel';
@@ -20,56 +22,30 @@ import {
   GENRE_OPTIONS, STATE_OPTIONS, OFFER_OPTIONS, DELIVERY_OPTIONS,
 } from '../../constants/bookOptions';
 
-// ─── Labels ───────────────────────────────────────────────────────────────────
-const OFFER_LABELS = {
-  don: '🎁 Don',
-  echange: '🔄 Échange',
-  vente: '💶 Vente',
-};
-
-const DELIVERY_LABELS = {
-  mains_propres: '🤝 Mains propres',
-  poste: '📮 Par la poste',
-};
-
-const STATE_LABELS = {
-  neuf: '✨ Neuf',
-  bon_etat: '👍 Bon état',
-  acceptable: '📖 Acceptable',
-};
-
-const CREATOR_ROLE_LABEL = {
-  don: 'Donneur',
-  echange: 'Propriétaire',
-  vente: 'Vendeur',
-};
-
-const GENRE_LABELS = Object.fromEntries(GENRE_OPTIONS.map((g) => [g.value, g.label]));
-
 const cleanPrice = (text) => text.replace(/[^0-9.,]/g, '').replace(',', '.');
 
 // ─── Date relative ────────────────────────────────────────────────────────────
-const relativeDate = (dateStr) => {
+const relativeDate = (t, dateStr) => {
   if (!dateStr) return '';
-  const d = new Date(dateStr);
-  const now = new Date();
-  const diffMs = now - d;
+  const diffMs = Date.now() - new Date(dateStr);
   const minutes = Math.floor(diffMs / 60000);
   const hours = Math.floor(diffMs / 3600000);
   const days = Math.floor(diffMs / 86400000);
 
-  if (minutes < 1) return "à l'instant";
-  if (minutes < 60) return `il y a ${minutes} min`;
-  if (hours < 24) return `il y a ${hours} h`;
-  if (days === 1) return 'hier';
-  if (days < 7) return `il y a ${days} jours`;
-  if (days < 30) return `il y a ${Math.floor(days / 7)} sem.`;
-  if (days < 365) return `il y a ${Math.floor(days / 30)} mois`;
-  return `il y a ${Math.floor(days / 365)} an${Math.floor(days / 365) > 1 ? 's' : ''}`;
+  if (minutes < 1) return t('time.now');
+  if (minutes < 60) return t('time.minutes', { n: minutes });
+  if (hours < 24) return t('time.hours', { n: hours });
+  if (days === 1) return t('time.yesterday');
+  if (days < 7) return t('time.days', { n: days });
+  if (days < 30) return t('time.weeks', { n: Math.floor(days / 7) });
+  if (days < 365) return t('time.months', { n: Math.floor(days / 30) });
+  return t('time.years', { n: Math.floor(days / 365) });
 };
 
 // ─── ToggleGroup ──────────────────────────────────────────────────────────────
-const ToggleGroup = ({ label, options, selected, onSelect }) => (
+const ToggleGroup = ({ label, options, selected, onSelect }) => {
+  const { t } = useTranslation();
+  return (
   <View className="mt-6">
     <Text className="text-base text-gray-200 font-pmedium mb-3">{label}</Text>
     <View className="flex-row flex-wrap gap-2">
@@ -86,14 +62,15 @@ const ToggleGroup = ({ label, options, selected, onSelect }) => (
             }`}
           >
             <Text className={`text-sm font-pmedium ${isSelected ? 'text-primary' : 'text-white'}`}>
-              {option.label}
+              {t(option.labelKey)}
             </Text>
           </TouchableOpacity>
         );
       })}
     </View>
   </View>
-);
+  );
+};
 
 // ─── Badge ───────────────────────────────────────────────────────────────────
 const Badge = ({ label, accent = 'secondary' }) => {
@@ -133,7 +110,8 @@ const Badge = ({ label, accent = 'secondary' }) => {
 export default function BookDetail() {
   const { id } = useLocalSearchParams();
   const router = useRouter();
-  const { user, setUser, isLoggedIn, isLoading: authLoading } = useGlobalContext();
+  const { t } = useTranslation();
+  const { user, isLoggedIn, isLoading: authLoading } = useGlobalContext();
   const requireAuth = useRequireAuth();
 
   const [book, setBook] = useState(null);
@@ -141,6 +119,7 @@ export default function BookDetail() {
   const [editMode, setEditMode] = useState(false);
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [inWishlist, setInWishlist] = useState(false);
   const [wishLoading, setWishLoading] = useState(false);
   const [contactLoading, setContactLoading] = useState(false); // ✨ AJOUT
   const [reservation, setReservation] = useState(null);
@@ -161,11 +140,20 @@ export default function BookDetail() {
       }
     } catch (err) {
       console.error('getBookById error:', err);
-      Alert.alert('Erreur', 'Impossible de charger ce livre');
+      Alert.alert(t('common.error'), t('book.loadError'));
     } finally {
       setLoading(false);
     }
   }, [id, isLoggedIn]);
+
+  useEffect(() => {
+    if (!user?.id) { setInWishlist(false); return; }
+    let active = true;
+    isBookInWishlist(user.id, id)
+      .then((found) => { if (active) setInWishlist(found); })
+      .catch((e) => console.log('isBookInWishlist error', e.message));
+    return () => { active = false; };
+  }, [user?.id, id]);
 
   useFocusEffect(
     useCallback(() => {
@@ -175,7 +163,6 @@ export default function BookDetail() {
   );
 
   const isOwner = book && user && book.creator_id === user.id;
-  const inWishlist = isInWishlist(user, id);
   const isVente = form?.offerType === 'vente';
   const isBookVente = book?.offer_type === 'vente';
 
@@ -183,10 +170,10 @@ export default function BookDetail() {
     if (!requireAuth() || !user?.id || wishLoading) return;
     try {
       setWishLoading(true);
-      const newWishlist = await toggleWishlist(user.id, id);
-      setUser({ ...user, wishlist: newWishlist });
+      await setBookInWishlist(user.id, book, !inWishlist);
+      setInWishlist(!inWishlist);
     } catch (err) {
-      Alert.alert('Erreur', err.message);
+      Alert.alert(t('common.error'), err.message);
     } finally {
       setWishLoading(false);
     }
@@ -195,19 +182,19 @@ export default function BookDetail() {
   const handleReserve = () => {
     if (!requireAuth() || !user?.id || reserving) return;
     Alert.alert(
-      'Réserver ce livre ?',
-      'Le propriétaire recevra ta demande et pourra l’accepter. Vous fixerez ensuite le rendez-vous dans la discussion.',
+      t('book.reserveTitle'),
+      t('book.reserveBody'),
       [
-        { text: 'Annuler', style: 'cancel' },
+        { text: t('common.cancel'), style: 'cancel' },
         {
-          text: 'Réserver',
+          text: t('book.reserve'),
           onPress: async () => {
             setReserving(true);
             try {
               await requestReservation(book, user.id);
               await fetchBook();
             } catch (e) {
-              Alert.alert('Erreur', e.message);
+              Alert.alert(t('common.error'), e.message);
             } finally {
               setReserving(false);
             }
@@ -221,7 +208,7 @@ export default function BookDetail() {
   const handleContact = async () => {
     if (!requireAuth() || !user?.id) return;
     if (user.id === book.creator_id) {
-      Alert.alert('Oups', "C'est ton propre livre !");
+      Alert.alert(t('book.oops'), t('book.ownBook'));
       return;
     }
     if (contactLoading) return;
@@ -236,7 +223,7 @@ export default function BookDetail() {
       router.push(`/chat/${conversation.id}`);
     } catch (err) {
       console.error('[book/contact] Erreur:', err);
-      Alert.alert('Erreur', "Impossible d'ouvrir la conversation");
+      Alert.alert(t('common.error'), t('book.openChatError'));
     } finally {
       setContactLoading(false);
     }
@@ -293,7 +280,7 @@ export default function BookDetail() {
 
   const handleSave = async () => {
     if (!form.title || !form.author || !form.genre || !form.state || !form.offerType) {
-      return Alert.alert('Erreur', 'Veuillez remplir tous les champs obligatoires');
+      return Alert.alert(t('common.error'), t('form.required'));
     }
 
     let finalPrice = null;
@@ -301,14 +288,14 @@ export default function BookDetail() {
 
     if (form.offerType === 'vente') {
       if (!form.delivery) {
-        return Alert.alert('Erreur', 'Veuillez choisir le mode de remise');
+        return Alert.alert(t('common.error'), t('form.chooseDelivery'));
       }
       if (!form.price) {
-        return Alert.alert('Erreur', 'Veuillez indiquer le prix de vente');
+        return Alert.alert(t('common.error'), t('form.enterPrice'));
       }
       const parsed = parseFloat(form.price);
       if (isNaN(parsed) || parsed <= 0) {
-        return Alert.alert('Erreur', 'Le prix doit être supérieur à 0');
+        return Alert.alert(t('common.error'), t('form.pricePositive'));
       }
       finalPrice = parsed;
     } else {
@@ -317,6 +304,7 @@ export default function BookDetail() {
 
     try {
       setSaving(true);
+      const renamed = form.title !== book.title || form.author !== book.author;
       await updateBook(id, {
         title: form.title,
         author: form.author,
@@ -326,13 +314,15 @@ export default function BookDetail() {
         offer_type: form.offerType,
         delivery: finalDelivery,
         price: finalPrice,
+        ...(renamed && { canonical: null }), // was computed from the old title
       }, user.id);
+      if (renamed) normalizeBook(id, form.title, form.author);
       await fetchBook();
       setEditMode(false);
       setForm(null);
-      Alert.alert('Succès', 'Livre mis à jour');
+      Alert.alert(t('book.success'), t('book.updated'));
     } catch (err) {
-      Alert.alert('Erreur', err.message);
+      Alert.alert(t('common.error'), err.message);
     } finally {
       setSaving(false);
     }
@@ -340,12 +330,12 @@ export default function BookDetail() {
 
   const handleDelete = () => {
     Alert.alert(
-      'Supprimer ce livre ?',
-      'Cette action est irréversible.',
+      t('book.deleteTitle'),
+      t('book.deleteBody'),
       [
-        { text: 'Annuler', style: 'cancel' },
+        { text: t('common.cancel'), style: 'cancel' },
         {
-          text: 'Supprimer',
+          text: t('book.delete'),
           style: 'destructive',
           onPress: async () => {
             try {
@@ -353,7 +343,7 @@ export default function BookDetail() {
               await deleteBook(id, user.id);
               router.replace('/home');
             } catch (err) {
-              Alert.alert('Erreur', err.message);
+              Alert.alert(t('common.error'), err.message);
               setDeleting(false);
             }
           },
@@ -379,8 +369,8 @@ export default function BookDetail() {
     return (
       <SafeAreaView className="bg-primary h-full items-center justify-center px-6">
         <Text className="text-5xl mb-4">📚</Text>
-        <Text className="text-gray-100 text-center font-pmedium">Livre introuvable</Text>
-        <CustomButton title="Retour" handlePress={() => router.back()} containerStyles="mt-6" />
+        <Text className="text-gray-100 text-center font-pmedium">{t('book.notFound')}</Text>
+        <CustomButton title={t('common.back')} handlePress={() => router.back()} containerStyles="mt-6" />
       </SafeAreaView>
     );
   }
@@ -394,9 +384,9 @@ export default function BookDetail() {
         <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: 100 }}>
           <View className="flex-row items-center justify-between mb-6">
             <TouchableOpacity onPress={cancelEdit}>
-              <Text className="text-gray-100 font-pmedium">Annuler</Text>
+              <Text className="text-gray-100 font-pmedium">{t('common.cancel')}</Text>
             </TouchableOpacity>
-            <Text className="text-white text-lg font-pbold">Modifier</Text>
+            <Text className="text-white text-lg font-pbold">{t('book.edit')}</Text>
             <View style={{ width: 60 }} />
           </View>
 
@@ -409,40 +399,40 @@ export default function BookDetail() {
           )}
 
           <CustomButton
-            title="Changer l'image (bientôt)"
-            handlePress={() => Alert.alert('Info', "Le changement d'image arrive prochainement")}
+            title={t('book.changeImage')}
+            handlePress={() => Alert.alert(t('book.info'), t('book.changeImageBody'))}
             containerStyles="mb-4 opacity-50"
           />
 
           <FormField
-            title="Titre *"
+            title={t('form.title')}
             value={form.title}
             onChangeText={(text) => setForm({ ...form, title: text })}
           />
 
           <FormField
-            title="Auteur *"
+            title={t('form.author')}
             value={form.author}
             onChangeText={(text) => setForm({ ...form, author: text })}
             otherStyles="mt-6"
           />
 
           <ToggleGroup
-            label="Genre *"
+            label={t('form.genre')}
             options={GENRE_OPTIONS}
             selected={form.genre}
             onSelect={(val) => setForm({ ...form, genre: val })}
           />
 
           <ToggleGroup
-            label="État du livre *"
+            label={t('form.state')}
             options={STATE_OPTIONS}
             selected={form.state}
             onSelect={(val) => setForm({ ...form, state: val })}
           />
 
           <ToggleGroup
-            label="Type d'offre *"
+            label={t('form.offer')}
             options={OFFER_OPTIONS}
             selected={form.offerType}
             onSelect={handleOfferChange}
@@ -450,7 +440,7 @@ export default function BookDetail() {
 
           {form.offerType && !isVente && (
             <View className="mt-6">
-              <Text className="text-base text-gray-200 font-pmedium mb-3">Remise</Text>
+              <Text className="text-base text-gray-200 font-pmedium mb-3">{t('form.delivery')}</Text>
               <View
                 className="px-4 py-3 rounded-xl"
                 style={{
@@ -460,7 +450,7 @@ export default function BookDetail() {
                 }}
               >
                 <Text className="text-gray-100 font-pmedium text-sm">
-                  🤝 Remise en mains propres uniquement
+                  {t('form.handOnly')}
                 </Text>
               </View>
             </View>
@@ -468,7 +458,7 @@ export default function BookDetail() {
 
           {isVente && (
             <ToggleGroup
-              label="Remise *"
+              label={t('form.deliveryRequired')}
               options={DELIVERY_OPTIONS}
               selected={form.delivery}
               onSelect={(val) => setForm({ ...form, delivery: val })}
@@ -477,7 +467,7 @@ export default function BookDetail() {
 
           {isVente && (
             <View className="mt-6">
-              <Text className="text-base text-gray-200 font-pmedium mb-3">Prix *</Text>
+              <Text className="text-base text-gray-200 font-pmedium mb-3">{t('form.price')}</Text>
               <View
                 className="flex-row items-center px-4 rounded-xl"
                 style={{
@@ -502,17 +492,17 @@ export default function BookDetail() {
           )}
 
           <FormField
-            title="Description"
+            title={t('form.description')}
             value={form.description}
             onChangeText={(text) => setForm({ ...form, description: text })}
             otherStyles="mt-6"
-            placeholder="Quelques mots sur le livre... (facultatif)"
+            placeholder={t('form.descriptionPlaceholder')}
             multiline
             numberOfLines={4}
           />
 
           <CustomButton
-            title={saving ? 'Enregistrement...' : 'Enregistrer'}
+            title={t(saving ? 'book.saving' : 'book.save')}
             handlePress={handleSave}
             isLoading={saving}
             containerStyles="mt-8"
@@ -527,8 +517,8 @@ export default function BookDetail() {
   // ═══════════════════════════════════════════════════════════════════════════
   const creatorName = book.creator?.username ?? '…';
   const city = book.city ?? book.creator?.city ?? '';
-  const createdRelative = relativeDate(book.created_at);
-  const creatorRole = CREATOR_ROLE_LABEL[book.offer_type] ?? 'Propriétaire';
+  const createdRelative = relativeDate(t, book.created_at);
+  const creatorRole = t(`role.${book.offer_type || 'echange'}`);
 
   return (
     <SafeAreaView className="bg-primary h-full">
@@ -638,7 +628,7 @@ export default function BookDetail() {
           <View className="flex-row items-center flex-wrap mt-3" style={{ gap: 8 }}>
             {createdRelative ? (
               <Text className="text-white font-plight text-xs" style={{ opacity: 0.7 }}>
-                ajouté {createdRelative}
+                {t('book.added', { when: createdRelative })}
               </Text>
             ) : null}
             {createdRelative && city ? (
@@ -652,14 +642,14 @@ export default function BookDetail() {
           </View>
 
           <View className="flex-row flex-wrap gap-2 mt-4">
-            {OFFER_LABELS[book.offer_type] && (
-              <Badge label={OFFER_LABELS[book.offer_type]} accent="secondary" />
+            {book.offer_type && (
+              <Badge label={t(`offer.${book.offer_type}`)} accent="secondary" />
             )}
-            {DELIVERY_LABELS[book.delivery] && (
-              <Badge label={DELIVERY_LABELS[book.delivery]} accent="soft" />
+            {book.delivery && (
+              <Badge label={t(`delivery.${book.delivery}`)} accent="soft" />
             )}
-            {STATE_LABELS[book.state] && (
-              <Badge label={STATE_LABELS[book.state]} accent="neutral" />
+            {book.state && (
+              <Badge label={t(`state.${book.state}`)} accent="neutral" />
             )}
           </View>
 
@@ -702,10 +692,10 @@ export default function BookDetail() {
                 className="font-pmedium mb-2"
                 style={{ fontSize: 10, color: 'rgba(205,205,224,0.5)', letterSpacing: 0.5, textTransform: 'uppercase' }}
               >
-                Genre
+                {t('book.genre')}
               </Text>
               <Text className="text-white font-pmedium text-sm">
-                {GENRE_LABELS[book.genre] ?? book.genre}
+                {t(`genre.${book.genre}`, { defaultValue: book.genre })}
               </Text>
             </View>
           )}
@@ -719,7 +709,7 @@ export default function BookDetail() {
                 className="font-pmedium mb-2"
                 style={{ fontSize: 10, color: 'rgba(205,205,224,0.5)', letterSpacing: 0.5, textTransform: 'uppercase' }}
               >
-                Description
+                {t('form.description')}
               </Text>
               <Text className="text-white font-plight text-sm" style={{ lineHeight: 22 }}>
                 {book.description}
@@ -749,7 +739,7 @@ export default function BookDetail() {
                 <ActivityIndicator size="small" color="#FF9C01" />
               ) : (
                 <Text className="text-secondary-100 font-pbold text-sm">
-                  💬 Contacter
+                  {t('book.contact')}
                 </Text>
               )}
             </TouchableOpacity>
@@ -765,7 +755,7 @@ export default function BookDetail() {
                 {reserving ? (
                   <ActivityIndicator size="small" color="#161622" />
                 ) : (
-                  <Text className="text-primary font-pbold text-sm">Réserver</Text>
+                  <Text className="text-primary font-pbold text-sm">{t('book.reserve')}</Text>
                 )}
               </TouchableOpacity>
             )}

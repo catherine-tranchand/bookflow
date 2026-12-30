@@ -2,6 +2,7 @@
 import React from 'react';
 import { View, Text } from 'react-native';
 import { Tabs } from 'expo-router';
+import { useTranslation } from 'react-i18next';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useGlobalContext } from '../../context/GlobalProvider';
 import { useUnreadCount } from '../../hooks/useUnreadCount';
@@ -49,6 +50,7 @@ function MessagesTabIcon({ color, focused, unreadCount }) {
 }
 
 export default function TabLayout() {
+  const { t } = useTranslation();
   const { user } = useGlobalContext();
   const { count: unreadCount } = useUnreadCount(user?.id);
   // Messages, Add Book and Profile need an account; guests get the auth screen
@@ -69,7 +71,7 @@ export default function TabLayout() {
       <Tabs.Screen
         name="home"
         options={{
-          title: 'Home',
+          title: t('tabs.home'),
           headerShown: false,
           tabBarIcon: ({ color, focused }) => (
             <Ionicons
@@ -86,7 +88,7 @@ export default function TabLayout() {
         name="messages"
         listeners={authOnly}
         options={{
-          title: 'Messages',
+          title: t('tabs.messages'),
           headerShown: false,
           tabBarIcon: ({ color, focused }) => (
             <MessagesTabIcon
@@ -102,7 +104,7 @@ export default function TabLayout() {
         name="addbook"
         listeners={authOnly}
         options={{
-          title: 'Add Book',
+          title: t('tabs.addBook'),
           headerShown: false,
           tabBarIcon: ({ color, focused }) => (
             <Ionicons
@@ -117,7 +119,7 @@ export default function TabLayout() {
       <Tabs.Screen
         name="search"
         options={{
-          title: 'Search',
+          title: t('tabs.search'),
           headerShown: false,
           tabBarIcon: ({ color, focused }) => (
             <Ionicons
@@ -133,7 +135,7 @@ export default function TabLayout() {
         name="profile"
         listeners={authOnly}
         options={{
-          title: 'Profile',
+          title: t('tabs.profile'),
           headerShown: false,
           tabBarIcon: ({ color, focused }) => (
             <Ionicons

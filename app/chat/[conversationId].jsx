@@ -19,6 +19,7 @@ import {
   Image,
 } from 'react-native';
 import { useLocalSearchParams, useRouter, Stack } from 'expo-router';
+import { useTranslation } from 'react-i18next';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useGlobalContext } from '../../context/GlobalProvider';
 import { supabase } from '../../lib/supabase';
@@ -26,25 +27,25 @@ import { getActiveReservation } from '../../lib/reservations';
 import ReservationPanel from '../../components/ReservationPanel';
 
 
-// ─── Formatage horaire FR ─────────────────────────────────────────────────────
-function formatTime(dateString) {
+// ─── Formatage horaire ─────────────────────────────────────────────────────
+function formatTime(t, lang, dateString) {
   const date = new Date(dateString);
   const now = new Date();
   const isToday = date.toDateString() === now.toDateString();
 
-  const time = date.toLocaleTimeString('fr-FR', {
+  const time = date.toLocaleTimeString(lang, {
     hour: '2-digit',
     minute: '2-digit',
   });
 
-  if (isToday) return `Aujourd'hui ${time}`;
+  if (isToday) return t('time.todayAt', { time });
 
   const yesterday = new Date(now);
   yesterday.setDate(yesterday.getDate() - 1);
-  if (date.toDateString() === yesterday.toDateString()) return `Hier ${time}`;
+  if (date.toDateString() === yesterday.toDateString()) return t('time.yesterdayAt', { time });
 
   return (
-    date.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }) +
+    date.toLocaleDateString(lang, { day: 'numeric', month: 'short' }) +
     ` ${time}`
   );
 }
@@ -55,6 +56,7 @@ function formatTime(dateString) {
 export default function ChatScreen() {
   const { conversationId } = useLocalSearchParams();
   const router = useRouter();
+  const { t, i18n } = useTranslation();
   const { user } = useGlobalContext();
   const flatListRef = useRef(null);
 
@@ -104,7 +106,7 @@ export default function ChatScreen() {
         setMessages(msgs);
         await markMessagesAsRead(conversationId, user.id);
       } catch (error) {
-        if (!cancelled) Alert.alert('Erreur', 'Impossible de charger la conversation');
+        if (!cancelled) Alert.alert(t('common.error'), t('chat.loadError'));
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -166,7 +168,7 @@ export default function ChatScreen() {
       }, 100);
     } catch (error) {
       console.error('[chat] Erreur envoi:', error);
-      Alert.alert('Erreur', 'Message non envoyé');
+      Alert.alert(t('common.error'), t('chat.sendError'));
       setInput(trimmed);
     } finally {
       setSending(false);
@@ -191,7 +193,7 @@ export default function ChatScreen() {
               className="text-center font-plight mb-2"
               style={{ fontSize: 11, color: 'rgba(205,205,224,0.5)' }}
             >
-              {formatTime(item.created_at)}
+              {formatTime(t, i18n.language, item.created_at)}
             </Text>
           )}
           <View
@@ -223,7 +225,7 @@ export default function ChatScreen() {
         </View>
       );
     },
-    [user?.id, messages]
+    [user?.id, messages, t, i18n.language]
   );
 
   // ─── Loading state ──────────────────────────────────────────────────────────
@@ -235,7 +237,7 @@ export default function ChatScreen() {
     );
   }
 
-  const otherName = conversation?.otherUser?.username || 'Utilisateur';
+  const otherName = conversation?.otherUser?.username || t('common.user');
   const otherAvatar = conversation?.otherUser?.avatar;
   const bookTitle = conversation?.books?.title;
 
@@ -330,11 +332,11 @@ export default function ChatScreen() {
               className="text-gray-100 text-center font-pmedium mt-4"
               style={{ lineHeight: 22 }}
             >
-              Démarre la conversation avec{'\n'}
+              {t('chat.startWith')}{'\n'}
               <Text className="text-secondary-100">{otherName}</Text>
               {bookTitle && (
                 <>
-                  {' à propos de\n'}
+                  {` ${t('chat.about')}\n`}
                   <Text className="text-white">"{bookTitle}"</Text>
                 </>
               )}
@@ -377,7 +379,7 @@ export default function ChatScreen() {
             <TextInput
               value={input}
               onChangeText={setInput}
-              placeholder="Message..."
+              placeholder={t('chat.placeholder')}
               placeholderTextColor="rgba(205,205,224,0.4)"
               multiline
               maxLength={1000}
