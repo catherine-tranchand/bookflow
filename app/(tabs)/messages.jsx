@@ -11,6 +11,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useFocusEffect } from 'expo-router';
+import { useTranslation } from 'react-i18next';
 import { useGlobalContext } from '../../context/GlobalProvider';
 import { fetchConversations } from '../../lib/chat';
 import { supabase } from '../../lib/supabase';
@@ -23,7 +24,7 @@ const OFFER_LABELS = {
 };
 
 // ─── Date relative compacte (style WhatsApp) ──────────────────────────────────
-const relativeShort = (dateStr) => {
+const relativeShort = (t, lang, dateStr) => {
   if (!dateStr) return '';
   const d = new Date(dateStr);
   const now = new Date();
@@ -32,12 +33,12 @@ const relativeShort = (dateStr) => {
   const hours = Math.floor(diffMs / 3600000);
   const days = Math.floor(diffMs / 86400000);
 
-  if (minutes < 1) return 'à l’instant';
-  if (minutes < 60) return `${minutes} min`;
-  if (hours < 24) return `${hours} h`;
-  if (days === 1) return 'hier';
-  if (days < 7) return `${days} j`;
-  return d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
+  if (minutes < 1) return t('time.now');
+  if (minutes < 60) return t('time.shortMinutes', { n: minutes });
+  if (hours < 24) return t('time.shortHours', { n: hours });
+  if (days === 1) return t('time.yesterday');
+  if (days < 7) return t('time.shortDays', { n: days });
+  return d.toLocaleDateString(lang, { day: 'numeric', month: 'short' });
 };
 
 // ═════════════════════════════════════════════════════════════════════════════
@@ -45,6 +46,7 @@ const relativeShort = (dateStr) => {
 // ═════════════════════════════════════════════════════════════════════════════
 export default function MessagesScreen() {
   const router = useRouter();
+  const { t, i18n } = useTranslation();
   const { user } = useGlobalContext();
 
   const [conversations, setConversations] = useState([]);
@@ -89,10 +91,10 @@ export default function MessagesScreen() {
   // ─── Rendu d'une ligne de conversation ──────────────────────────────────────
   const renderItem = ({ item }) => {
     const hasUnread = item.unreadCount > 0;
-    const otherName = item.otherUser?.username ?? 'Utilisateur';
+    const otherName = item.otherUser?.username ?? t('common.user');
     const book = item.books;
     const lastMsg = item.last_message;
-    const time = relativeShort(item.last_message_at);
+    const time = relativeShort(t, i18n.language, item.last_message_at);
 
     return (
       <TouchableOpacity
@@ -186,7 +188,7 @@ export default function MessagesScreen() {
                 flex: 1,
               }}
             >
-              {lastMsg || 'Aucun message'}
+              {lastMsg || t('messages.none')}
             </Text>
 
             {hasUnread && (
@@ -228,7 +230,7 @@ export default function MessagesScreen() {
       {/* Header */}
       <View className="px-5 pt-4 pb-3">
         <Text className="text-white font-pbold" style={{ fontSize: 26 }}>
-          Messages
+          {t('tabs.messages')}
         </Text>
       </View>
 
@@ -240,13 +242,13 @@ export default function MessagesScreen() {
             className="text-white font-pbold text-lg mt-4"
             style={{ textAlign: 'center' }}
           >
-            Aucune conversation
+            {t('messages.emptyTitle')}
           </Text>
           <Text
             className="text-gray-100 font-plight text-sm mt-2"
             style={{ textAlign: 'center', lineHeight: 20, opacity: 0.7 }}
           >
-            Quand tu contacteras un autre lecteur,{'\n'}tes conversations apparaîtront ici.
+            {t('messages.emptyBody')}
           </Text>
         </View>
       ) : (

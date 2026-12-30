@@ -3,15 +3,16 @@ import React, { useState, useCallback } from 'react';
 import { View, Text, FlatList, TouchableOpacity, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useFocusEffect } from 'expo-router';
+import { useTranslation } from 'react-i18next';
 import { useGlobalContext } from '../context/GlobalProvider';
 import { getUserBooks } from '../lib/supabase';
 import BookCard from '../components/BookCard';
 
 const FILTERS = [
-  { value: 'all', label: 'Tous' },
-  { value: 'available', label: 'Disponibles' },
-  { value: 'reserved', label: 'Réservés' },
-  { value: 'done', label: 'Remis' },
+  { value: 'all', labelKey: 'myBooks.all' },
+  { value: 'available', labelKey: 'myBooks.available' },
+  { value: 'reserved', labelKey: 'myBooks.reserved' },
+  { value: 'done', labelKey: 'myBooks.done' },
 ];
 
 const matchesFilter = (book, filter) => {
@@ -23,6 +24,7 @@ const matchesFilter = (book, filter) => {
 
 export default function MyBooks() {
   const router = useRouter();
+  const { t } = useTranslation();
   const { user } = useGlobalContext();
   const [books, setBooks] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -53,7 +55,7 @@ export default function MyBooks() {
         >
           <Text className="text-white text-lg">←</Text>
         </TouchableOpacity>
-        <Text className="text-white font-psemibold text-xl ml-3 flex-1">Mes livres</Text>
+        <Text className="text-white font-psemibold text-xl ml-3 flex-1">{t('myBooks.title')}</Text>
         <Text className="text-gray-100 font-pregular text-sm">{books.length}</Text>
       </View>
 
@@ -70,7 +72,7 @@ export default function MyBooks() {
               }}
             >
               <Text className={`${active ? 'text-primary' : 'text-gray-100'} font-pmedium text-xs`}>
-                {f.label}
+                {t(f.labelKey)}
               </Text>
             </TouchableOpacity>
           );
@@ -88,7 +90,7 @@ export default function MyBooks() {
           ListEmptyComponent={
             <View className="items-center mt-16">
               <Text className="text-4xl mb-2">📭</Text>
-              <Text className="text-gray-100 font-pregular">Aucun livre ici</Text>
+              <Text className="text-gray-100 font-pregular">{t('myBooks.empty')}</Text>
             </View>
           }
         />

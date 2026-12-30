@@ -1,5 +1,6 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useCallback } from 'react';
 import { useFocusEffect } from 'expo-router';
+import { useTranslation } from 'react-i18next';
 import { View, Text, ScrollView, TouchableOpacity, TextInput, Alert, Image, ActivityIndicator, Keyboard } from 'react-native';
 import AutocompleteField from '../../components/AutocompleteField';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -13,36 +14,20 @@ import {
   addWishlistEntries,
   removeWishlistItem,
 } from '../../lib/wishlist';
-
-// ─── Données statiques ─────────────────────────────────────────────────────────
-
-const GENRES = [
-  { id: 'fantastique', label: '🧙 Fantastique' },
-  { id: 'classique', label: '📜 Classique' },
-  { id: 'roman', label: '💬 Roman' },
-  { id: 'policier', label: '🔍 Policier' },
-  { id: 'sf', label: '🚀 Science-Fiction' },
-  { id: 'histoire', label: '🏛️ Histoire' },
-  { id: 'biographie', label: '👤 Biographie' },
-  { id: 'jeunesse', label: '🌟 Jeunesse' },
-  { id: 'psychologie', label: '🧠 Psychologie' },
-];
-
-const LANGUAGE_LABELS = {
-  fr: '🇫🇷 Français',
-  ru: '🇷🇺 Русский',
-  en: '🇬🇧 English',
-};
+import { LANGUAGES } from '../../lib/i18n';
+import { GENRE_OPTIONS } from '../../constants/bookOptions';
 
 // ─── Composant principal ───────────────────────────────────────────────────────
 
 export default function Profile() {
-  const { user, setUser, setIsLoggedIn } = useGlobalContext();
+  const { t } = useTranslation();
+  const { user, setUser, setIsLoggedIn, language, setLanguage } = useGlobalContext();
 
   // genres est un array text[] dans Supabase
   const userGenres = user?.genres ?? [];
 
   const [isEditing, setIsEditing] = useState(false);
+  const [selectedLanguage, setSelectedLanguage] = useState(null); // null = unchanged
   const [bio, setBio] = useState(user?.bio || '');
   const [wishlistItems, setWishlistItems] = useState([]);
   const [wishlistInput, setWishlistInput] = useState('');
@@ -60,19 +45,23 @@ export default function Profile() {
         .then((books) => { if (active) setMyBooks(books ?? []); })
         .catch((e) => {
           console.log('getUserBooks error', e.message);
-          Alert.alert('Erreur', `Impossible de charger tes livres : ${e.message}`);
+          Alert.alert(t('common.error'), t('profile.booksError', { message: e.message }));
         });
       return () => { active = false; };
     }, [user?.id])
   );
 
-  useEffect(() => {
-    if (user?.id) {
+  // Also on every visit: hearting a book on its page adds it to this list
+  useFocusEffect(
+    useCallback(() => {
+      if (!user?.id) { setWishlistItems([]); return; }
+      let active = true;
       getWishlistItems(user.id)
-        .then(setWishlistItems)
+        .then((items) => { if (active) setWishlistItems(items); })
         .catch((e) => console.log('getWishlistItems error', e.message));
-    }
-  }, [user?.id]);
+      return () => { active = false; };
+    }, [user?.id])
+  );
 
   // avatar picker
 
@@ -108,7 +97,7 @@ export default function Profile() {
       Keyboard.dismiss();
     } catch (error) {
       console.log('handleAddWishlist error:', error.message);
-      Alert.alert('Erreur', "Impossible d'ajouter ce livre.");
+      Alert.alert(t('common.error'), t('profile.wishError'));
     } finally {
       setAddingWishlist(false);
     }
@@ -130,13 +119,16 @@ export default function Profile() {
       const updated = await updateUser(user.id, {
         bio,
         genres: selectedGenres,
+        ...(selectedLanguage && { language: selectedLanguage }),
       }, avatarUri);
       setUser({ ...user, ...updated });
+      if (selectedLanguage) await setLanguage(selectedLanguage);
+      setSelectedLanguage(null);
       setIsEditing(false);
-      Alert.alert('✅ Profil mis à jour !');
+      Alert.alert(t('profile.updated'));
     } catch (error) {
       console.log('handleSave error:', error.message, error);
-      Alert.alert('Erreur', error.message);
+      Alert.alert(t('common.error'), error.message);
     }
   };
 
@@ -147,9 +139,11 @@ export default function Profile() {
       setIsLoggedIn(false);
       router.replace('/');
     } catch (error) {
-      Alert.alert('Erreur', error.message);
+      Alert.alert(t('common.error'), error.message);
     }
   };
+
+  const currentLanguage = LANGUAGES.find((l) => l.code === (language ?? user?.language));
 
   // ─── Render ─────────────────────────────────────────────────────────────────
 
@@ -178,7 +172,7 @@ export default function Profile() {
     </View>
     {isEditing && (
       <Text className="text-secondary-100 text-xs font-pmedium text-center mt-1 mb-2">
-        Changer la photo
+        {t('profile.changePhoto')}
       </Text>
     )}
   </TouchableOpacity>
@@ -192,31 +186,58 @@ export default function Profile() {
                   <Text className="text-secondary-100 font-pmedium text-sm">📍 {user.city}</Text>
                 </View>
               )}
-              {user?.language && (
+              {currentLanguage && (
                 <View className="bg-black-200 px-3 py-1 rounded-full">
                   <Text className="text-secondary-100 font-pmedium text-sm">
-                    {LANGUAGE_LABELS[user.language] || user.language}
+                    {currentLanguage.label}
                   </Text>
                 </View>
               )}
             </View>
           </View>
 
+          {/* ── Langue (édition) ── */}
+          {isEditing && (
+            <View className="mb-6">
+              <Text className="text-white font-psemibold text-lg mb-3">{t('profile.language')}</Text>
+              <View className="flex-row flex-wrap gap-2">
+                {LANGUAGES.map((l) => {
+                  const isSelected = l.code === (selectedLanguage ?? currentLanguage?.code);
+                  return (
+                    <TouchableOpacity
+                      key={l.code}
+                      onPress={() => setSelectedLanguage(l.code)}
+                      className={`px-4 py-2 rounded-xl border ${
+                        isSelected
+                          ? 'bg-secondary-100 border-secondary-100'
+                          : 'bg-black-200 border-gray-100'
+                      }`}
+                    >
+                      <Text className={`text-sm font-pmedium ${isSelected ? 'text-primary' : 'text-white'}`}>
+                        {l.label}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            </View>
+          )}
+
           {/* ── Genres préférés ── */}
           <View className="mb-6">
-            <Text className="text-white font-psemibold text-lg mb-3">📚 Genres préférés</Text>
+            <Text className="text-white font-psemibold text-lg mb-3">{t('profile.genres')}</Text>
             <View className="flex-row flex-wrap gap-2">
-              {GENRES.map((genre) => {
-                const isSelected = selectedGenres.includes(genre.id);
-                const isUserGenre = userGenres.includes(genre.id);
+              {GENRE_OPTIONS.map((genre) => {
+                const isSelected = selectedGenres.includes(genre.value);
+                const isUserGenre = userGenres.includes(genre.value);
 
                 // En mode lecture, afficher seulement les genres de l'user
                 if (!isEditing && !isUserGenre) return null;
 
                 return (
                   <TouchableOpacity
-                    key={genre.id}
-                    onPress={() => isEditing && toggleGenre(genre.id)}
+                    key={genre.value}
+                    onPress={() => isEditing && toggleGenre(genre.value)}
                     className={`px-4 py-2 rounded-xl border ${
                       isSelected
                         ? 'bg-secondary-100 border-secondary-100'
@@ -226,14 +247,14 @@ export default function Profile() {
                     <Text className={`text-sm font-pmedium ${
                       isSelected ? 'text-primary' : 'text-white'
                     }`}>
-                      {genre.label}
+                      {t(genre.labelKey)}
                     </Text>
                   </TouchableOpacity>
                 );
               })}
               {!isEditing && userGenres.length === 0 && (
                 <Text className="text-gray-100 font-pregular text-sm italic">
-                  Aucun genre sélectionné
+                  {t('profile.noGenres')}
                 </Text>
               )}
             </View>
@@ -241,12 +262,12 @@ export default function Profile() {
 
           {/* ── Bio ── */}
           <View className="mb-6">
-            <Text className="text-white font-psemibold text-lg mb-3">🖊️ Bio</Text>
+            <Text className="text-white font-psemibold text-lg mb-3">{t('profile.bio')}</Text>
             {isEditing ? (
               <TextInput
                 value={bio}
                 onChangeText={setBio}
-                placeholder="Parle de toi... (facultatif)"
+                placeholder={t('profile.bioPlaceholder')}
                 placeholderTextColor="#CDCDE0"
                 multiline
                 numberOfLines={4}
@@ -255,7 +276,7 @@ export default function Profile() {
               />
             ) : (
               <Text className="text-white font-pregular text-sm">
-                {bio || <Text className="italic">Aucune bio renseignée</Text>}
+                {bio || <Text className="italic">{t('profile.noBio')}</Text>}
               </Text>
             )}
           </View>
@@ -263,10 +284,10 @@ export default function Profile() {
           {/* ── Wishlist ── */}
           <View className="mb-6">
             <View className="flex-row justify-between items-center mb-3">
-              <Text className="text-white font-psemibold text-lg">🔖 Livres à lire</Text>
+              <Text className="text-white font-psemibold text-lg">{t('profile.wishlist')}</Text>
               {!isEditing && (
                 <TouchableOpacity onPress={() => setIsEditing(true)}>
-                  <Text className="text-secondary-100 font-pmedium text-sm">+ Ajouter</Text>
+                  <Text className="text-secondary-100 font-pmedium text-sm">{t('common.add')}</Text>
                 </TouchableOpacity>
               )}
             </View>
@@ -280,7 +301,7 @@ export default function Profile() {
                   onSelectBook={(book) => handleAddWishlist(book.title)}
                   onSubmitEditing={() => handleAddWishlist()}
                   editable={!addingWishlist}
-                  placeholder="Ex: Мастер и Маргарита"
+                  placeholder={t('profile.wishPlaceholder')}
                   otherStyles="flex-1"
                 />
                 <TouchableOpacity
@@ -301,7 +322,7 @@ export default function Profile() {
             <View className="flex-row flex-wrap gap-2">
               {wishlistItems.length === 0 ? (
                 <Text className="text-gray-100 font-pregular text-sm italic">
-                  Aucun livre dans la wishlist
+                  {t('profile.emptyWishlist')}
                 </Text>
               ) : (
                 wishlistItems.map((item) => (
@@ -327,13 +348,13 @@ export default function Profile() {
           <View className="mb-6">
             <View className="flex-row justify-between items-center mb-3">
               <TouchableOpacity onPress={() => router.push('/my-books')} className="flex-row items-center">
-                <Text className="text-white font-psemibold text-lg">📖 Mes livres</Text>
+                <Text className="text-white font-psemibold text-lg">{t('profile.myBooks')}</Text>
                 {myBooks.length > 0 && (
                   <Text className="text-gray-100 font-pregular text-sm ml-2">({myBooks.length}) ›</Text>
                 )}
               </TouchableOpacity>
               <TouchableOpacity onPress={() => router.push('/addbook')}>
-                <Text className="text-secondary-100 font-pmedium text-sm">+ Ajouter</Text>
+                <Text className="text-secondary-100 font-pmedium text-sm">{t('common.add')}</Text>
               </TouchableOpacity>
             </View>
 
@@ -362,7 +383,7 @@ export default function Profile() {
                 ))}
                 {myBooks.length > 4 && (
                   <TouchableOpacity onPress={() => router.push('/my-books')} className="w-full items-center py-2">
-                    <Text className="text-secondary-100 font-pmedium text-sm">Voir tous mes livres ({myBooks.length})</Text>
+                    <Text className="text-secondary-100 font-pmedium text-sm">{t('profile.seeAll', { n: myBooks.length })}</Text>
                   </TouchableOpacity>
                 )}
               </View>
@@ -370,13 +391,13 @@ export default function Profile() {
               <View className="bg-black-200 rounded-2xl p-6 items-center">
                 <Text className="text-4xl mb-2">📭</Text>
                 <Text className="text-white font-pmedium text-center">
-                  Tu n'as pas encore ajouté de livres
+                  {t('profile.noBooks')}
                 </Text>
                 <TouchableOpacity
                   onPress={() => router.push('/addbook')}
                   className="bg-secondary-100 px-6 py-2 rounded-xl mt-4"
                 >
-                  <Text className="text-primary font-psemibold">Ajouter un livre</Text>
+                  <Text className="text-primary font-psemibold">{t('addBook.heading')}</Text>
                 </TouchableOpacity>
               </View>
             )}
@@ -388,7 +409,7 @@ export default function Profile() {
             className="bg-secondary-100 rounded-xl py-3 mt-4 items-center"
           >
             <Text className="text-primary font-psemibold text-base">
-              {isEditing ? '✅ Sauvegarder' : '✏️ Modifier le profil'}
+              {t(isEditing ? 'profile.save' : 'profile.edit')}
             </Text>
           </TouchableOpacity>
 
@@ -397,7 +418,7 @@ export default function Profile() {
             onPress={handleLogout}
             className="bg-black-200 border border-red-500 rounded-xl py-3 items-center mt-3"
           >
-            <Text className="text-red-500 font-psemibold text-base">🚪 Se déconnecter</Text>
+            <Text className="text-red-500 font-psemibold text-base">{t('profile.logout')}</Text>
           </TouchableOpacity>
 
         </View>

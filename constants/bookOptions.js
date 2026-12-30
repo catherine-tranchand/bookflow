@@ -1,28 +1,14 @@
-export const GENRE_OPTIONS = [
-  { label: '🧙 Fantastique', value: 'fantastique' },
-  { label: '📜 Classique', value: 'classique' },
-  { label: '💬 Roman', value: 'roman' },
-  { label: '🔍 Policier', value: 'policier' },
-  { label: '🚀 SF', value: 'sf' },
-  { label: '🏛️ Histoire', value: 'histoire' },
-  { label: '👤 Biographie', value: 'biographie' },
-  { label: '🌟 Jeunesse', value: 'jeunesse' },
-  { label: '🧠 Psychologie', value: 'psychologie' },
-];
+// Labels are translated: `labelKey` points into locals/<lang>/translation.json
+const toOptions = (group, values) =>
+  values.map((value) => ({ value, labelKey: `${group}.${value}` }));
 
-export const STATE_OPTIONS = [
-  { label: '✨ Neuf', value: 'neuf' },
-  { label: '👍 Bon état', value: 'bon_etat' },
-  { label: '📖 Acceptable', value: 'acceptable' },
-];
+export const GENRE_OPTIONS = toOptions('genre', [
+  'fantastique', 'classique', 'roman', 'policier', 'sf',
+  'histoire', 'biographie', 'jeunesse', 'psychologie',
+]);
 
-export const OFFER_OPTIONS = [
-  { label: '🎁 Don', value: 'don' },
-  { label: '🔄 Échange', value: 'echange' },
-  { label: '💶 Vente', value: 'vente' },
-];
+export const STATE_OPTIONS = toOptions('state', ['neuf', 'bon_etat', 'acceptable']);
 
-export const DELIVERY_OPTIONS = [
-  { label: '🤝 Mains propres', value: 'mains_propres' },
-  { label: '📮 Par la poste', value: 'poste' },
-];
+export const OFFER_OPTIONS = toOptions('offer', ['don', 'echange', 'vente']);
+
+export const DELIVERY_OPTIONS = toOptions('delivery', ['mains_propres', 'poste']);

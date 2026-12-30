@@ -1,5 +1,6 @@
 import React, { useState, useRef } from 'react';
 import { View, Text, TextInput, TouchableOpacity, FlatList, ActivityIndicator } from 'react-native';
+import { useTranslation } from 'react-i18next';
 
 const GOOGLE_BOOKS_KEY = process.env.EXPO_PUBLIC_GOOGLE_BOOKS_API_KEY;
 const hasCyrillic = (text) => /[а-яё]/i.test(text);
@@ -48,6 +49,7 @@ async function searchOpenLibrary(query, searchType) {
 }
 
 export default function AutocompleteField({ title, value, onChangeText, onSelectBook, otherStyles, placeholder, onSubmitEditing, editable = true, searchType = 'title' }) {
+  const { t } = useTranslation();
   const [suggestions, setSuggestions] = useState([]);
   const [isLoading, setIsLoading] = useState(false);
   const [showSuggestions, setShowSuggestions] = useState(false);
@@ -117,7 +119,7 @@ export default function AutocompleteField({ title, value, onChangeText, onSelect
             )}
           />
           <TouchableOpacity onPress={() => setShowSuggestions(false)} className="px-4 py-2 border-t border-black-100 items-center">
-            <Text className="text-gray-100 font-pregular text-xs">Fermer</Text>
+            <Text className="text-gray-100 font-pregular text-xs">{t('common.close')}</Text>
           </TouchableOpacity>
         </View>
       )}

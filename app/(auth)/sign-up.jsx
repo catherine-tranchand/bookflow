@@ -2,6 +2,7 @@ import { View, Text, Image, Alert, ScrollView, TouchableOpacity } from 'react-na
 import { useState } from 'react';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
+import { useTranslation } from 'react-i18next';
 import logo1 from '../../assets/icons/logo1.png';
 import FormField from '../../components/FormField';
 import CustomButton from '../../components/CustomButton';
@@ -12,6 +13,7 @@ import { useGlobalContext } from '../../context/GlobalProvider';
 import { afterAuth, leaveAuth } from '../../hooks/useRequireAuth';
 
 export default function SignUp() {
+    const { t } = useTranslation();
     const { completeAuth } = useGlobalContext();
     // Where to go after login (e.g. /book/123), passed by the auth gate
     const { next } = useLocalSearchParams();
@@ -26,7 +28,7 @@ export default function SignUp() {
 
     const submit = async () => {
         if (!form.username || !form.email || !form.password) {
-            Alert.alert('Error', 'All fields are required');
+            Alert.alert(t('common.error'), t('auth.allFields'));
             return;
         }
 
@@ -35,14 +37,16 @@ export default function SignUp() {
             const { data, error } = await supabase.auth.signUp({
                 email: form.email,
                 password: form.password,
+                // Kept with the account: with email confirmation, the profile is only created at first sign-in
+                options: { data: { username: form.username } },
             });
             if (error) throw error;
 
             // Email confirmation enabled in Supabase: no session until the link is clicked
             if (!data.session) {
                 Alert.alert(
-                    'Vérifie ta boîte mail',
-                    'Clique sur le lien de confirmation, puis connecte-toi.'
+                    t('auth.checkEmailTitle'),
+                    t('auth.checkEmailBody')
                 );
                 router.replace({ pathname: '/(auth)/sign-in', params: next ? { next } : {} });
                 return;
@@ -51,7 +55,7 @@ export default function SignUp() {
             const profile = await completeAuth(data.user, { username: form.username });
             afterAuth(profile, next);
         } catch (error) {
-            Alert.alert('Error', error.message);
+            Alert.alert(t('common.error'), error.message);
         } finally {
             setIsSubmitting(false);
         }
@@ -65,7 +69,7 @@ export default function SignUp() {
             const profile = await completeAuth(result.user);
             afterAuth(profile, next);
         } catch (e) {
-            Alert.alert('Erreur', e.message);
+            Alert.alert(t('common.error'), e.message);
         } finally {
             setGoogleLoading(false);
         }
@@ -87,7 +91,7 @@ export default function SignUp() {
                     </View>
 
                     <Text className="text-2xl text-white justify-center mt-5 font-psemibold">
-                        Crée ton compte BookFlow
+                        {t('auth.signUpTitle')}
                     </Text>
 
                     <GoogleButton
@@ -98,19 +102,19 @@ export default function SignUp() {
 
                     <View className="flex-row items-center mt-8" style={{ gap: 12 }}>
                         <View className="flex-1 h-[1px] bg-gray-100 opacity-20" />
-                        <Text className="text-gray-100 font-pregular text-sm">ou</Text>
+                        <Text className="text-gray-100 font-pregular text-sm">{t('common.or')}</Text>
                         <View className="flex-1 h-[1px] bg-gray-100 opacity-20" />
                     </View>
 
                     <FormField
-                        title="Username"
+                        title={t('auth.username')}
                         value={form.username}
                         onChangeText={(text) => setForm({ ...form, username: text })}
                         otherStyles="mt-4"
                     />
 
                     <FormField
-                        title="Email"
+                        title={t('auth.email')}
                         value={form.email}
                         onChangeText={(text) => setForm({ ...form, email: text })}
                         otherStyles="mt-7"
@@ -118,14 +122,15 @@ export default function SignUp() {
                     />
 
                     <FormField
-                        title="Password"
+                        title={t('auth.password')}
+                        secure
                         value={form.password}
                         onChangeText={(text) => setForm({ ...form, password: text })}
                         otherStyles="mt-7"
                     />
 
                     <CustomButton
-                        title="Sign Up"
+                        title={t('auth.signUp')}
                         handlePress={submit}
                         containerStyles="mt-7"
                         isLoading={isSubmitting}
@@ -133,11 +138,11 @@ export default function SignUp() {
 
                     <View className="justify-center pt-5 flex-row gap-2">
                         <Text className="text-lg text-gray-200 font-pregular">
-                            Déjà un compte ?
+                            {t('auth.haveAccount')}
                         </Text>
                         <TouchableOpacity onPress={() => router.replace({ pathname: '/(auth)/sign-in', params: next ? { next } : {} })}>
                             <Text className="text-lg font-psemibold text-secondary-200">
-                                Se connecter
+                                {t('auth.signIn')}
                             </Text>
                         </TouchableOpacity>
                     </View>

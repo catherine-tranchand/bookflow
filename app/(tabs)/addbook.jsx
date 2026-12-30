@@ -3,21 +3,24 @@ import { View, Text, Alert, Image, ScrollView, TouchableOpacity, TextInput } fro
 import { SafeAreaView } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
+import { useTranslation } from 'react-i18next';
 import { Modal } from 'react-native';
 import FormField from '../../components/FormField';
 import CustomButton from '../../components/CustomButton';
 import { addBook } from '../../lib/supabase';
+import { normalizeBook } from '../../lib/wishlist';
 import { useGlobalContext } from '../../context/GlobalProvider';
 import AutocompleteField from '../../components/AutocompleteField';
 import {
   GENRE_OPTIONS, STATE_OPTIONS, OFFER_OPTIONS, DELIVERY_OPTIONS,
 } from '../../constants/bookOptions';
 
-const cleanText = (text) => text.replace(/[^a-zA-Zа-яА-ЯёЁ\s\-]/g, '');
-const cleanAuthor = (text) => cleanText(text).split(' ').slice(0, 3).join(' ');
+// Names: letters of any alphabet, spaces, hyphens, apostrophes and initials ("Л. Толстой")
+const cleanAuthor = (text) => text.replace(/[^\p{L}\p{M}\s\-'’.]/gu, '').split(' ').slice(0, 3).join(' ');
 const cleanPrice = (text) => text.replace(/[^0-9.,]/g, '').replace(',', '.');
 
 const ToggleGroup = ({ label, options, selected, onSelect, multi = false }) => {
+  const { t } = useTranslation();
   const handlePress = (value) => {
     if (multi) {
       const current = Array.isArray(selected) ? selected : [];
@@ -45,7 +48,7 @@ const ToggleGroup = ({ label, options, selected, onSelect, multi = false }) => {
             }`}
           >
             <Text className={`text-sm font-pmedium ${isSelected(option.value) ? 'text-primary' : 'text-white'}`}>
-              {option.label}
+              {t(option.labelKey)}
             </Text>
           </TouchableOpacity>
         ))}
@@ -55,6 +58,7 @@ const ToggleGroup = ({ label, options, selected, onSelect, multi = false }) => {
 };
 
 export default function AddBook() {
+  const { t } = useTranslation();
   const { user } = useGlobalContext();
 
   const [form, setForm] = useState({
@@ -108,8 +112,8 @@ export default function AddBook() {
     const { status } = await ImagePicker.requestCameraPermissionsAsync();
     if (status !== 'granted') {
       Alert.alert(
-        'Permission refusée',
-        'Veuillez autoriser l\'accès à la caméra dans les paramètres de votre iPhone.'
+        t('addBook.permissionTitle'),
+        t('addBook.permissionBody')
       );
       return;
     }
@@ -119,13 +123,13 @@ export default function AddBook() {
 
   const handleSubmit = async () => {
     // Champs de base
-    if (!form.title || !form.author || !form.genre || !form.state || !form.offerType) {
-      return Alert.alert('Erreur', 'Veuillez remplir tous les champs obligatoires');
+    if (!form.title.trim() || !form.author || !form.genre || !form.state || !form.offerType) {
+      return Alert.alert(t('common.error'), t('form.required'));
     }
 
     const authorWords = form.author.trim().split(' ').filter(Boolean);
     if (authorWords.length < 2) {
-      return Alert.alert('Erreur', "Veuillez entrer le prénom et le nom\nEx: Лев Толстой");
+      return Alert.alert(t('common.error'), t('form.fullAuthor'));
     }
 
     // Validation spécifique à la vente
@@ -134,14 +138,14 @@ export default function AddBook() {
 
     if (isVente) {
       if (!form.delivery) {
-        return Alert.alert('Erreur', 'Veuillez choisir le mode de remise');
+        return Alert.alert(t('common.error'), t('form.chooseDelivery'));
       }
       if (!form.price) {
-        return Alert.alert('Erreur', 'Veuillez indiquer le prix de vente');
+        return Alert.alert(t('common.error'), t('form.enterPrice'));
       }
       const parsed = parseFloat(form.price);
       if (isNaN(parsed) || parsed <= 0) {
-        return Alert.alert('Erreur', 'Le prix doit être supérieur à 0');
+        return Alert.alert(t('common.error'), t('form.pricePositive'));
       }
       finalPrice = parsed;
     } else {
@@ -152,7 +156,7 @@ export default function AddBook() {
     try {
       setUploading(true);
       const newBook = await addBook({
-        title: form.title,
+        title: form.title.trim(),
         author: form.author,
         description: form.description,
         imageUri: image,
@@ -164,6 +168,8 @@ export default function AddBook() {
         price: finalPrice,
         city: form.city,
       });
+      // In the background: publishing must not wait for it
+      normalizeBook(newBook.id, newBook.title, newBook.author);
       setAddedBook(newBook);
       setShowModal(true);
 
@@ -175,7 +181,7 @@ export default function AddBook() {
       });
       setImage(null);
     } catch (error) {
-      Alert.alert('Erreur', error.message);
+      Alert.alert(t('common.error'), error.message);
     } finally {
       setUploading(false);
     }
@@ -184,36 +190,36 @@ export default function AddBook() {
   return (
     <SafeAreaView className="bg-primary h-full">
       <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: 100 }}>
-        <Text className="text-white text-2xl font-pbold mb-6">Ajouter un livre</Text>
+        <Text className="text-white text-2xl font-pbold mb-6">{t('addBook.heading')}</Text>
 
         <AutocompleteField
-          title="Titre *"
+          title={t('form.title')}
           value={form.title}
-          onChangeText={(text) => setForm({ ...form, title: cleanText(text) })}
+          onChangeText={(text) => setForm({ ...form, title: text })}
           onSelectBook={(book) => setForm({ ...form, title: book.title, author: book.author })}
           searchType="title"
-          placeholder="например: Анна Каренина"
+          placeholder={t('form.titlePlaceholder')}
         />
 
         <AutocompleteField
-          title="Auteur *"
+          title={t('form.author')}
           value={form.author}
           onChangeText={(text) => setForm({ ...form, author: cleanAuthor(text) })}
           onSelectBook={(book) => setForm({ ...form, author: book.author })}
           searchType="author"
           otherStyles="mt-6"
-          placeholder="например: Лев Толстой"
+          placeholder={t('form.authorPlaceholder')}
         />
 
         <ToggleGroup
-          label="Genre *"
+          label={t('form.genre')}
           options={GENRE_OPTIONS}
           selected={form.genre}
           onSelect={(val) => setForm({ ...form, genre: val })}
         />
 
         <ToggleGroup
-          label="État du livre *"
+          label={t('form.state')}
           options={STATE_OPTIONS}
           selected={form.state}
           onSelect={(val) => setForm({ ...form, state: val })}
@@ -221,7 +227,7 @@ export default function AddBook() {
 
         {/* Type d'offre */}
         <ToggleGroup
-          label="Type d'offre *"
+          label={t('form.offer')}
           options={OFFER_OPTIONS}
           selected={form.offerType}
           onSelect={handleOfferChange}
@@ -230,7 +236,7 @@ export default function AddBook() {
         {/* Remise : affichée uniquement si offre choisie */}
         {form.offerType && !isVente && (
           <View className="mt-6">
-            <Text className="text-base text-gray-200 font-pmedium mb-3">Remise</Text>
+            <Text className="text-base text-gray-200 font-pmedium mb-3">{t('form.delivery')}</Text>
             <View
               className="px-4 py-3 rounded-xl"
               style={{
@@ -240,7 +246,7 @@ export default function AddBook() {
               }}
             >
               <Text className="text-gray-100 font-pmedium text-sm">
-                🤝 Remise en mains propres uniquement
+                {t('form.handOnly')}
               </Text>
             </View>
           </View>
@@ -248,7 +254,7 @@ export default function AddBook() {
 
         {isVente && (
           <ToggleGroup
-            label="Remise *"
+            label={t('form.deliveryRequired')}
             options={DELIVERY_OPTIONS}
             selected={form.delivery}
             onSelect={(val) => setForm({ ...form, delivery: val })}
@@ -258,7 +264,7 @@ export default function AddBook() {
         {/* Prix : uniquement si vente */}
         {isVente && (
           <View className="mt-6">
-            <Text className="text-base text-gray-200 font-pmedium mb-3">Prix *</Text>
+            <Text className="text-base text-gray-200 font-pmedium mb-3">{t('form.price')}</Text>
             <View
               className="flex-row items-center px-4 rounded-xl"
               style={{
@@ -283,11 +289,11 @@ export default function AddBook() {
         )}
 
         <FormField
-          title="Description"
+          title={t('form.description')}
           value={form.description}
           onChangeText={(text) => setForm({ ...form, description: text })}
           otherStyles="mt-6"
-          placeholder="Quelques mots sur le livre... (facultatif)"
+          placeholder={t('form.descriptionPlaceholder')}
           multiline
           numberOfLines={4}
         />
@@ -297,12 +303,12 @@ export default function AddBook() {
         )}
 
         <View className="flex-row justify-between mt-6 gap-3">
-          <CustomButton title="Galerie" handlePress={pickImageFromLibrary} containerStyles="flex-1" />
-          <CustomButton title="Photo" handlePress={takePhoto} containerStyles="flex-1" />
+          <CustomButton title={t('addBook.gallery')} handlePress={pickImageFromLibrary} containerStyles="flex-1" />
+          <CustomButton title={t('addBook.photo')} handlePress={takePhoto} containerStyles="flex-1" />
         </View>
 
         <CustomButton
-          title={uploading ? 'Envoi en cours...' : 'Ajouter le livre'}
+          title={t(uploading ? 'addBook.uploading' : 'addBook.submit')}
           handlePress={handleSubmit}
           isLoading={uploading}
           containerStyles="mt-8"
@@ -318,7 +324,7 @@ export default function AddBook() {
                 <Text className="text-3xl">✅</Text>
               </View>
               <Text className="text-white text-xl font-pbold text-center">
-                Livre ajouté !
+                {t('addBook.added')}
               </Text>
             </View>
 
@@ -339,10 +345,10 @@ export default function AddBook() {
                 </Text>
                 <View className="flex-row gap-2 mt-3 flex-wrap">
                   <View className="bg-black-200 px-3 py-1 rounded-full">
-                    <Text className="text-gray-100 text-xs font-pmedium">{addedBook.genre}</Text>
+                    <Text className="text-gray-100 text-xs font-pmedium">{t(`genre.${addedBook.genre}`)}</Text>
                   </View>
                   <View className="bg-black-200 px-3 py-1 rounded-full">
-                    <Text className="text-gray-100 text-xs font-pmedium">{addedBook.state}</Text>
+                    <Text className="text-gray-100 text-xs font-pmedium">{t(`state.${addedBook.state}`)}</Text>
                   </View>
                   {addedBook.offer_type === 'vente' && addedBook.price != null && (
                     <View className="bg-secondary-100 px-3 py-1 rounded-full">
@@ -356,12 +362,12 @@ export default function AddBook() {
             )}
 
             <CustomButton
-              title="Voir mon profil 👤"
+              title={t('addBook.seeProfile')}
               handlePress={() => { setShowModal(false); router.replace('/profile'); }}
               containerStyles="mb-3"
             />
             <CustomButton
-              title="Retour à l'accueil 🏠"
+              title={t('addBook.goHome')}
               handlePress={() => { setShowModal(false); router.replace('/home'); }}
               containerStyles="bg-black-100"
             />

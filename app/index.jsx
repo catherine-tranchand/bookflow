@@ -74,17 +74,13 @@ import { ScrollView, Text, View, Image, TouchableOpacity, Alert } from 'react-na
 import { router, useIsFocused } from 'expo-router';
 import { useGlobalContext } from '../context/GlobalProvider';
 import CustomButton from '../components/CustomButton';
-
-const languages = [
-  { code: 'fr', label: 'Français 🇫🇷' },
-  { code: 'ru', label: 'Русский 🇷🇺' },
-  { code: 'en', label: 'English 🇬🇧' },
-];
-
+import { useTranslation } from 'react-i18next';
+import { LANGUAGES } from '../lib/i18n';
 
 
 export default function Index() {
   const { isLoading, language: storedLanguage, city: storedCity, setLanguage: saveLanguage } = useGlobalContext();
+  const { t } = useTranslation();
   const [language, setLanguage] = useState(null);
   const isFocused = useIsFocused();
   const hasPrefs = Boolean(storedLanguage && storedCity);
@@ -101,7 +97,7 @@ export default function Index() {
 
   const handleContinue = async () => {
     if (!language) {
-      Alert.alert('Please select language to continue');
+      Alert.alert(t('welcome.pickLanguage'));
       return;
     }
 
@@ -126,26 +122,26 @@ export default function Index() {
           />
 
           <View className="mt-5">
-            <Text className="text-3xl text-white font-bold text-center">Welcome to</Text>
+            <Text className="text-3xl text-white font-bold text-center">{t('welcome.title')}</Text>
             <Text className="text-2xl text-secondary-200 font-bold italic text-center">BookFlow</Text>
           </View>
 
           <Text className="text-m font-pregular text-gray-50 mt-7 text-center">
-            The best place to find and
+            {t('welcome.tagline1')}
           </Text>
           <Text className="text-m font-pregular text-gray-50 mt-2 text-center">
-            share your favorite books in Russian
+            {t('welcome.tagline2')}
           </Text>
 
           {/* Language Selector */}
           <View className="w-full mt-20">
             <View className="flex-row justify-center">
-              <Text className="text-white font-bold text-xl mb-2 justify-center justify-items-center">New in? </Text>
-              <Text className="text-white text-lg mb-2 justify-center justify-items-center">Select Language:</Text>
+              <Text className="text-white font-bold text-xl mb-2 justify-center justify-items-center">{t('welcome.newHere')}</Text>
+              <Text className="text-white text-lg mb-2 justify-center justify-items-center">{t('welcome.selectLanguage')}</Text>
             </View>
 
             <View className="flex-row w-50% h-50% mb-20 justify-center items-center gap-4">
-              {languages.map((lang) => (
+              {LANGUAGES.map((lang) => (
                 <TouchableOpacity
                   key={lang.code}
                   className={`p-3 rounded-xl mb-2 space-y-5 ${language === lang.code ? 'bg-secondary' : 'bg-secondary-100'}`}
@@ -159,14 +155,14 @@ export default function Index() {
 
           {/* Continue Button */}
           <CustomButton
-            title="Continue"
+            title={t('common.continue')}
             handlePress={handleContinue}
             containerStyles="w-full mt-6"
           />
 
           {/* Sign-in Button */}
           <CustomButton
-            title="Sign In"
+            title={t('auth.signIn')}
             handlePress={() => router.push('/(auth)/sign-in')}
             containerStyles="w-full mt-6"
           />

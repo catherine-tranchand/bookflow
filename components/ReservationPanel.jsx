@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import { View, Text, TouchableOpacity, ActivityIndicator, Alert } from 'react-native';
 import { useRouter } from 'expo-router';
+import { useTranslation } from 'react-i18next';
 import {
   respondReservation, cancelReservation, confirmHandover,
 } from '../lib/reservations';
@@ -29,6 +30,7 @@ const Button = ({ title, onPress, variant = 'primary', disabled }) => {
 
 export default function ReservationPanel({ book, reservation, userId, onChange, compact = false, hideChatLink = false }) {
   const router = useRouter();
+  const { t } = useTranslation();
   const [busy, setBusy] = useState(false);
 
   const isOwner = book.creator_id === userId;
@@ -40,16 +42,16 @@ export default function ReservationPanel({ book, reservation, userId, onChange, 
       await action();
       await onChange?.();
     } catch (e) {
-      Alert.alert('Erreur', e.message);
+      Alert.alert(t('common.error'), e.message);
     } finally {
       setBusy(false);
     }
   };
 
   const confirmCancel = () =>
-    Alert.alert('Annuler la réservation ?', 'Le livre redeviendra disponible.', [
-      { text: 'Non', style: 'cancel' },
-      { text: 'Oui, annuler', style: 'destructive', onPress: () => run(() => cancelReservation(reservation.id)) },
+    Alert.alert(t('reservation.cancelTitle'), t('reservation.cancelBody'), [
+      { text: t('reservation.no'), style: 'cancel' },
+      { text: t('reservation.yesCancel'), style: 'destructive', onPress: () => run(() => cancelReservation(reservation.id)) },
     ]);
 
   let title = null;
@@ -57,49 +59,49 @@ export default function ReservationPanel({ book, reservation, userId, onChange, 
   let actions = null;
 
   if (isDone) {
-    title = book.status === 'sold' ? '🎉 Livre vendu' : '🎉 Livre remis';
-    text = 'Cet échange est terminé.';
+    title = t(book.status === 'sold' ? 'reservation.soldTitle' : 'reservation.givenTitle');
+    text = t('reservation.doneText');
   } else if (!reservation) {
     if (book.status === 'reserved') {
-      title = '🔒 Réservé';
-      text = 'Ce livre est déjà réservé par quelqu’un d’autre.';
+      title = t('reservation.reservedTitle');
+      text = t('reservation.reservedText');
     } else {
       return null;
     }
   } else if (reservation.status === 'pending') {
     if (isOwner) {
-      const name = reservation.requester?.username ?? 'Quelqu’un';
-      title = '📩 Nouvelle demande';
-      text = `${name} souhaite réserver ce livre.`;
+      const name = reservation.requester?.username ?? t('reservation.someone');
+      title = t('reservation.newTitle');
+      text = t('reservation.newText', { name });
       actions = (
         <>
-          <Button title="Refuser" variant="ghost" disabled={busy}
+          <Button title={t('reservation.decline')} variant="ghost" disabled={busy}
             onPress={() => run(() => respondReservation(reservation, false, userId))} />
-          <Button title="Accepter" disabled={busy}
+          <Button title={t('reservation.accept')} disabled={busy}
             onPress={() => run(() => respondReservation(reservation, true, userId))} />
         </>
       );
     } else {
-      title = '⏳ Demande envoyée';
-      text = 'Le propriétaire doit confirmer ta réservation.';
-      actions = <Button title="Annuler la demande" variant="ghost" disabled={busy} onPress={confirmCancel} />;
+      title = t('reservation.sentTitle');
+      text = t('reservation.sentText');
+      actions = <Button title={t('reservation.cancelRequest')} variant="ghost" disabled={busy} onPress={confirmCancel} />;
     }
   } else if (reservation.status === 'accepted') {
     const mine = isOwner ? reservation.owner_confirmed : reservation.requester_confirmed;
     const theirs = isOwner ? reservation.requester_confirmed : reservation.owner_confirmed;
-    title = '✅ Réservation confirmée';
+    title = t('reservation.confirmedTitle');
     text = mine
-      ? 'Merci ! On attend la confirmation de l’autre personne.'
+      ? t('reservation.waiting')
       : theirs
-        ? 'L’autre personne a confirmé la remise. À toi de confirmer.'
+        ? t('reservation.yourTurn')
         : compact
-          ? 'Fixez un lieu public et une heure ici. Après la remise, confirmez tous les deux.'
-          : 'Mettez-vous d’accord dans la discussion sur un lieu public et une heure. Après la remise, confirmez tous les deux.';
+          ? t('reservation.arrangeShort')
+          : t('reservation.arrange');
     actions = (
       <>
-        <Button title="Annuler" variant="ghost" disabled={busy} onPress={confirmCancel} />
+        <Button title={t('common.cancel')} variant="ghost" disabled={busy} onPress={confirmCancel} />
         <Button
-          title={isOwner ? 'J’ai remis le livre' : 'J’ai reçu le livre'}
+          title={isOwner ? t('reservation.gave') : t('reservation.received')}
           disabled={busy || mine}
           onPress={() => run(() => confirmHandover(reservation, userId))}
         />
@@ -122,7 +124,7 @@ export default function ReservationPanel({ book, reservation, userId, onChange, 
 
       {reservation?.conversation_id && !hideChatLink && (
         <TouchableOpacity onPress={() => router.push(`/chat/${reservation.conversation_id}`)} className="mt-3 items-center">
-          <Text className="text-secondary-100 font-pmedium text-sm">💬 Ouvrir la discussion</Text>
+          <Text className="text-secondary-100 font-pmedium text-sm">{t('reservation.openChat')}</Text>
         </TouchableOpacity>
       )}
     </View>

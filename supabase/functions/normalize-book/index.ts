@@ -1,4 +1,9 @@
 const ANTHROPIC_API_KEY = Deno.env.get("ANTHROPIC_API_KEY")!;
+// Both are provided automatically by Supabase
+const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
+const SUPABASE_ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY")!;
+
+const MAX_INPUT_LENGTH = 500;
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -26,17 +31,39 @@ Exemple d'entrée : "trudno bit bogom, Мастер и Маргарита"
 Exemple de sortie :
 [{"title":"Трудно быть богом","author":"Аркадий и Борис Стругацкие","canonical":"Трудно быть богом Стругацкие"},{"title":"Мастер и Маргарита","author":"Михаил Булгаков","canonical":"Мастер и Маргарита Булгаков"}]`;
 
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { ...cors, "content-type": "application/json" },
+  });
+
+/**
+ * True only for a signed-in user. The anon key is public (it ships in the app) and is itself
+ * a valid JWT, so verify_jwt alone would not keep strangers out: ask Auth who the token belongs to.
+ */
+async function isSignedIn(req: Request): Promise<boolean> {
+  const authorization = req.headers.get("Authorization");
+  if (!authorization) return false;
+  const res = await fetch(`${SUPABASE_URL}/auth/v1/user`, {
+    headers: { Authorization: authorization, apikey: SUPABASE_ANON_KEY },
+  });
+  await res.body?.cancel();
+  return res.ok;
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
 
   try {
+    if (!(await isSignedIn(req))) return json({ error: "Sign-in required" }, 401);
+
     const { raw, mode = "wishlist" } = await req.json();
 
     if (!raw || typeof raw !== "string" || !raw.trim()) {
-      return new Response(JSON.stringify({ error: "`raw` (string) is required" }), {
-        status: 400,
-        headers: { ...cors, "content-type": "application/json" },
-      });
+      return json({ error: "`raw` (string) is required" }, 400);
+    }
+    if (raw.length > MAX_INPUT_LENGTH) {
+      return json({ error: `\`raw\` is limited to ${MAX_INPUT_LENGTH} characters` }, 400);
     }
 
     const res = await fetch("https://api.anthropic.com/v1/messages", {

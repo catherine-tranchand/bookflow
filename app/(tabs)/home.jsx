@@ -3,53 +3,49 @@ import {
   View, Text, FlatList, TextInput, TouchableOpacity,
   RefreshControl, ActivityIndicator, Modal,
 } from "react-native";
-import { useState, useCallback } from "react";
+import { useState, useCallback, useMemo } from "react";
 import { useFocusEffect } from "expo-router";
+import { useTranslation } from "react-i18next";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { getBooks } from "../../lib/supabase";
 import { useGlobalContext } from "../../context/GlobalProvider";
 import BookCard from "../../components/BookCard";
 import { CITIES } from '../../constants/cities';
+import { OFFER_OPTIONS, DELIVERY_OPTIONS } from '../../constants/bookOptions';
 import { getWishlistMatches } from '../../lib/wishlist';
 import { useRequireAuth } from '../../hooks/useRequireAuth';
 
 // ─── Données filtres ───────────────────────────────────────────────────────────
 const FILTERS = {
   offerType: {
-    label: "Offre",
-    options: [
-      { key: "all", label: "Tout" },
-      { key: "don", label: "🎁 Don" },
-      { key: "echange", label: "🔄 Échange" },
-      { key: "vente", label: "💶 Vente" },
-    ],
+    labelKey: "home.offer",
+    options: [{ value: "all", labelKey: "home.all" }, ...OFFER_OPTIONS],
   },
   delivery: {
-    label: "Remise",
-    options: [
-      { key: "all", label: "Tout" },
-      { key: "mains_propres", label: "🤝 Mains propres" },
-      { key: "poste", label: "📮 Par la poste" },
-    ],
+    labelKey: "home.delivery",
+    options: [{ value: "all", labelKey: "home.all" }, ...DELIVERY_OPTIONS],
   },
   city: {
-  label: "Ville",
-  options: [
-    { key: "all", label: "Toutes" },
-    ...CITIES.map((c) => ({ key: c, label: c })),
-  ],
-},
+    labelKey: "home.city",
+    options: [
+      { value: "all", labelKey: "home.allCities" },
+      ...CITIES.map((c) => ({ value: c, label: c })), // city names are not translated
+    ],
+  },
 };
 
-// "Près de moi" = city filter; "Tous les livres" = every city
+const optionLabel = (t, option) => (option.labelKey ? t(option.labelKey) : option.label);
+
+// "nearby" = city filter; "all" = every city
 const TABS = [
-  { key: "nearby", label: "Près de moi" },
-  { key: "all", label: "Tous les livres" },
-  { key: "wishlist", label: "Ma wishlist" },
+  { key: "nearby", labelKey: "home.nearby" },
+  { key: "all", labelKey: "home.allBooks" },
+  { key: "wishlist", labelKey: "home.wishlist" },
 ];
 
 // ─── Bottom Sheet ──────────────────────────────────────────────────────────────
 function FilterSheet({ visible, filterKey, selected, onSelect, onClose, onReset }) {
+  const { t } = useTranslation();
   if (!filterKey) return null;
   const filter = FILTERS[filterKey];
 
@@ -68,20 +64,20 @@ function FilterSheet({ visible, filterKey, selected, onSelect, onClose, onReset 
         {/* Header */}
         <View className="flex-row items-center justify-between px-5 pb-3"
           style={{ borderBottomWidth: 1, borderColor: "rgba(255,255,255,0.08)" }}>
-          <Text className="text-white font-pbold text-base">{filter.label}</Text>
+          <Text className="text-white font-pbold text-base">{t(filter.labelKey)}</Text>
           <TouchableOpacity onPress={onReset}>
-            <Text className="text-secondary-100 font-pmedium text-sm">Réinitialiser</Text>
+            <Text className="text-secondary-100 font-pmedium text-sm">{t('home.reset')}</Text>
           </TouchableOpacity>
         </View>
 
         {/* Options */}
         <View className="flex-row flex-wrap gap-2 px-5 pt-4 pb-2">
           {filter.options.map((opt) => {
-            const isSelected = selected === opt.key;
+            const isSelected = selected === opt.value;
             return (
               <TouchableOpacity
-                key={opt.key}
-                onPress={() => onSelect(opt.key)}
+                key={opt.value}
+                onPress={() => onSelect(opt.value)}
                 className="rounded-2xl px-4 py-2"
                 style={{
                   backgroundColor: isSelected ? "rgba(255,156,1,0.18)" : "transparent",
@@ -93,7 +89,7 @@ function FilterSheet({ visible, filterKey, selected, onSelect, onClose, onReset 
                   className="font-pmedium text-sm"
                   style={{ color: isSelected ? "#FF9C01" : "rgba(205,205,224,0.8)" }}
                 >
-                  {opt.label}
+                  {optionLabel(t, opt)}
                 </Text>
               </TouchableOpacity>
             );
@@ -107,7 +103,7 @@ function FilterSheet({ visible, filterKey, selected, onSelect, onClose, onReset 
           style={{ backgroundColor: "#FF9C01" }}
           activeOpacity={0.85}
         >
-          <Text className="text-primary font-pbold text-sm">Afficher les résultats</Text>
+          <Text className="text-primary font-pbold text-sm">{t('home.showResults')}</Text>
         </TouchableOpacity>
       </View>
     </Modal>
@@ -116,10 +112,11 @@ function FilterSheet({ visible, filterKey, selected, onSelect, onClose, onReset 
 
 // ─── Bouton filtre ─────────────────────────────────────────────────────────────
 function FilterButton({ filterKey, selected, onPress, disabled }) {
+  const { t } = useTranslation();
   const filter = FILTERS[filterKey];
-  const selectedOpt = filter.options.find((o) => o.key === selected);
+  const selectedOpt = filter.options.find((o) => o.value === selected);
   const isActive = selected !== "all";
-  const label = isActive ? selectedOpt?.label : filter.label;
+  const label = isActive && selectedOpt ? optionLabel(t, selectedOpt) : t(filter.labelKey);
 
   return (
     <TouchableOpacity
@@ -147,6 +144,7 @@ function FilterButton({ filterKey, selected, onPress, disabled }) {
 
 // ─── Screen ────────────────────────────────────────────────────────────────────
 export default function HomeScreen() {
+  const { t } = useTranslation();
   const { user, isLoggedIn, city: storedCity } = useGlobalContext();
   const requireAuth = useRequireAuth();
   const [books, setBooks] = useState([]);
@@ -182,13 +180,6 @@ export default function HomeScreen() {
         // Own books stay in the feed while the catalog is small (marked "Propriétaire")
       });
 
-      if (search.trim()) {
-        const q = search.toLowerCase().trim();
-        docs = docs.filter(
-          (b) => b.title?.toLowerCase().includes(q) || b.author?.toLowerCase().includes(q)
-        );
-      }
-
       if (activeTab === "wishlist") {
         docs = docs
           .filter((b) => matchMap.has(b.id))
@@ -202,7 +193,7 @@ export default function HomeScreen() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [selected, search, activeTab, user?.wishlist, user?.id, isLoggedIn, deliveryDisabled]);
+  }, [selected, activeTab, user?.id, isLoggedIn, deliveryDisabled]);
 
   useFocusEffect(
     useCallback(() => {
@@ -210,6 +201,15 @@ export default function HomeScreen() {
       fetchBooks();
     }, [fetchBooks])
   );
+
+  // Text search filters the loaded books, without asking Supabase again
+  const visibleBooks = useMemo(() => {
+    const q = search.toLowerCase().trim();
+    if (!q) return books;
+    return books.filter(
+      (b) => b.title?.toLowerCase().includes(q) || b.author?.toLowerCase().includes(q)
+    );
+  }, [books, search]);
 
   function handleSelect(filterKey, value) {
     setSelected((prev) => {
@@ -249,7 +249,7 @@ export default function HomeScreen() {
             onChangeText={setSearch}
             onSubmitEditing={fetchBooks}
             returnKeyType="search"
-            placeholder="Titre, auteur…"
+            placeholder={t('home.searchPlaceholder')}
             placeholderTextColor="rgba(205,205,224,0.4)"
             className="flex-1 text-white font-pmedium text-sm"
           />
@@ -303,7 +303,7 @@ export default function HomeScreen() {
             style={{ borderBottomWidth: 2, borderColor: activeTab === tab.key ? "#FF9C01" : "transparent" }}
           >
             <Text className="text-sm font-pmedium" style={{ color: activeTab === tab.key ? "#FF9C01" : "rgba(205,205,224,0.4)" }}>
-              {tab.label}
+              {t(tab.labelKey)}
             </Text>
           </TouchableOpacity>
         ))}
@@ -316,7 +316,7 @@ export default function HomeScreen() {
         </View>
       ) : (
         <FlatList
-          data={books}
+          data={visibleBooks}
           keyExtractor={(item) => item.id}
           renderItem={({ item }) => (
             <BookCard book={item} match={matches.get(item.id)} isMine={!!user?.id && item.creator_id === user.id} />
@@ -335,10 +335,10 @@ export default function HomeScreen() {
               <Text className="text-5xl mb-4">📚</Text>
               <Text className="font-pmedium text-center text-sm" style={{ color: "rgba(205,205,224,0.4)" }}>
                 {activeTab === "wishlist"
-                  ? "Aucun livre de ta wishlist n'est disponible pour l'instant"
+                  ? t('home.emptyWishlist')
                   : search
-                    ? `Aucun résultat pour "${search}"`
-                    : "Aucun livre avec ces filtres"}
+                    ? t('home.emptySearch', { query: search })
+                    : t('home.emptyFilters')}
               </Text>
             </View>
           }

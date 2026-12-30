@@ -2,6 +2,7 @@ import { View, Text, Image, Alert, ScrollView, TouchableOpacity } from 'react-na
 import React, { useState } from 'react';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
+import { useTranslation } from 'react-i18next';
 import logo1 from '../../assets/icons/logo1.png';
 import FormField from '../../components/FormField';
 import CustomButton from '../../components/CustomButton';
@@ -12,6 +13,7 @@ import { useGlobalContext } from '../../context/GlobalProvider';
 import { afterAuth, leaveAuth } from '../../hooks/useRequireAuth';
 
 export default function SignIn() {
+    const { t } = useTranslation();
     const { completeAuth } = useGlobalContext();
     // Where to go after login (e.g. /book/123), passed by the auth gate
     const { next } = useLocalSearchParams();
@@ -25,7 +27,7 @@ export default function SignIn() {
 
     const submit = async () => {
         if (!form.email || !form.password) {
-            Alert.alert('Error', 'All fields are required');
+            Alert.alert(t('common.error'), t('auth.allFields'));
             return;
         }
         setIsSubmitting(true);
@@ -38,7 +40,7 @@ export default function SignIn() {
             const profile = await completeAuth(data.user);
             afterAuth(profile, next);
         } catch (error) {
-            Alert.alert('Error', error.message);
+            Alert.alert(t('common.error'), error.message);
         } finally {
             setIsSubmitting(false);
         }
@@ -52,7 +54,7 @@ export default function SignIn() {
             const profile = await completeAuth(result.user);
             afterAuth(profile, next);
         } catch (e) {
-            Alert.alert('Erreur', e.message);
+            Alert.alert(t('common.error'), e.message);
         } finally {
             setGoogleLoading(false);
         }
@@ -74,7 +76,7 @@ export default function SignIn() {
                     </View>
 
                     <Text className="text-2xl text-white justify-center mt-5 font-psemibold">
-                        Log in to BookFlow
+                        {t('auth.signInTitle')}
                     </Text>
 
                     <GoogleButton
@@ -85,13 +87,13 @@ export default function SignIn() {
 
                     <View className="flex-row items-center mt-8" style={{ gap: 12 }}>
                         <View className="flex-1 h-[1px] bg-gray-100 opacity-20" />
-                        <Text className="text-gray-100 font-pregular text-sm">ou</Text>
+                        <Text className="text-gray-100 font-pregular text-sm">{t('common.or')}</Text>
                         <View className="flex-1 h-[1px] bg-gray-100 opacity-20" />
                     </View>
 
                     {/* Email Input */}
                     <FormField
-                        title="Email"
+                        title={t('auth.email')}
                         value={form.email}
                         onChangeText={(text) => setForm({ ...form, email: text })}
                         otherStyles="mt-4"
@@ -100,14 +102,15 @@ export default function SignIn() {
 
                     {/* Password Input */}
                     <FormField
-                        title="Password"
+                        title={t('auth.password')}
+                        secure
                         value={form.password}
                         onChangeText={(text) => setForm({ ...form, password: text })}
                         otherStyles="mt-7"
                     />
 
                     <CustomButton
-                     title="Sign In"
+                     title={t('auth.signIn')}
                      handlePress={submit}
                      containerStyles="mt-7"
                      isLoading={isSubmitting}
@@ -115,11 +118,11 @@ export default function SignIn() {
 
                     <View className="justify-center pt-5 flex-row gap-2">
                         <Text className="text-lg text-gray-200 font-pregular">
-                            Pas encore de compte ?
+                            {t('auth.noAccount')}
                         </Text>
                         <TouchableOpacity onPress={() => router.replace({ pathname: '/(auth)/sign-up', params: next ? { next } : {} })}>
                             <Text className="text-lg font-psemibold text-secondary-200">
-                                Créer un compte
+                                {t('auth.createAccount')}
                             </Text>
                         </TouchableOpacity>
                     </View>

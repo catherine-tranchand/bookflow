@@ -1,8 +1,10 @@
 // components/GoogleButton.jsx
 import { TouchableOpacity, Text, ActivityIndicator } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 export default function GoogleButton({ onPress, isLoading, containerStyles = '' }) {
+  const { t } = useTranslation();
   return (
     <TouchableOpacity
       onPress={onPress}
@@ -17,7 +19,7 @@ export default function GoogleButton({ onPress, isLoading, containerStyles = '' 
         <>
           <Ionicons name="logo-google" size={20} color="#161622" />
           <Text className="font-psemibold text-base text-black">
-            Continuer avec Google
+            {t('auth.google')}
           </Text>
         </>
       )}

@@ -10,6 +10,7 @@ export default function FormField({
   otherStyles, 
   fieldType = "text", // "text" by default
   options = [],       // array of options for pickers
+  secure = false,     // password field: hidden text + eye button
   ...props 
 }) {
   const [shownPassword, setShownPassword] = useState(false);
@@ -34,11 +35,11 @@ export default function FormField({
               placeholder={placeholder}
               placeholderTextColor="#7b7b8b"
               onChangeText={onChangeText}  
-              secureTextEntry={title === 'Password' && !shownPassword}
+              secureTextEntry={secure && !shownPassword}
               keyboardAppearance="dark"
               {...props}
             />
-            {title === 'Password' && (
+            {secure && (
               <TouchableOpacity onPress={() => setShownPassword(!shownPassword)}>
                 <Image source={!shownPassword ? eye : eyehide} className="w-6 h-6" resizeMode="contain" />
               </TouchableOpacity>
