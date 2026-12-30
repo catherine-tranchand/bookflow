@@ -3,7 +3,7 @@ import {
   View, Text, FlatList, TextInput, TouchableOpacity,
   RefreshControl, ActivityIndicator, Modal,
 } from "react-native";
-import { useState, useCallback, useMemo } from "react";
+import { useState, useCallback, useRef } from "react";
 import { useFocusEffect } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -15,6 +15,7 @@ import { OFFER_OPTIONS, DELIVERY_OPTIONS } from '../../constants/bookOptions';
 import { getWishlistMatches } from '../../lib/wishlist';
 import { feedQuery, usesCity, usesDelivery } from '../../lib/feedFilters';
 import { useRequireAuth } from '../../hooks/useRequireAuth';
+import { useDebounced } from '../../hooks/useDebounced';
 
 // ─── Données filtres ───────────────────────────────────────────────────────────
 const FILTERS = {
@@ -169,14 +170,22 @@ export default function HomeScreen() {
   const deliveryDisabled = !usesDelivery(selected.offerType);
   const cityDisabled = !usesCity(activeTab);
 
+  // Search once typing stops; clearing the box takes effect at once
+  const settledSearch = useDebounced(search.trim());
+  const query = search.trim() ? settledSearch : "";
+  const latestFetch = useRef(0);
+
   const fetchBooks = useCallback(async () => {
+    // Answers can arrive out of order: only the latest request may update the screen
+    const fetchId = ++latestFetch.current;
+    const isStale = () => fetchId !== latestFetch.current;
     try {
       // Wishlist matching needs a session; guests just get no matches
       const matchMap = isLoggedIn ? await getWishlistMatches() : new Map();
-      setMatches(matchMap);
 
       // Own books stay in the feed while the catalog is small (marked "Propriétaire")
-      let docs = await getBooks(feedQuery(activeTab, selected));
+      let docs = await getBooks({ ...feedQuery(activeTab, selected), search: query });
+      if (isStale()) return;
 
       if (activeTab === "wishlist") {
         docs = docs
@@ -184,14 +193,17 @@ export default function HomeScreen() {
           .sort((a, b) => matchMap.get(b.id).score - matchMap.get(a.id).score);
       }
 
+      setMatches(matchMap);
       setBooks(docs);
     } catch (err) {
       console.error("fetchBooks error:", err);
     } finally {
-      setLoading(false);
-      setRefreshing(false);
+      if (!isStale()) {
+        setLoading(false);
+        setRefreshing(false);
+      }
     }
-  }, [selected, activeTab, user?.id, isLoggedIn]);
+  }, [selected, activeTab, query, user?.id, isLoggedIn]);
 
   useFocusEffect(
     useCallback(() => {
@@ -199,15 +211,6 @@ export default function HomeScreen() {
       fetchBooks();
     }, [fetchBooks])
   );
-
-  // Text search filters the loaded books, without asking Supabase again
-  const visibleBooks = useMemo(() => {
-    const q = search.toLowerCase().trim();
-    if (!q) return books;
-    return books.filter(
-      (b) => b.title?.toLowerCase().includes(q) || b.author?.toLowerCase().includes(q)
-    );
-  }, [books, search]);
 
   function handleSelect(filterKey, value) {
     setSelected((prev) => {
@@ -315,7 +318,7 @@ export default function HomeScreen() {
         </View>
       ) : (
         <FlatList
-          data={visibleBooks}
+          data={books}
           keyExtractor={(item) => item.id}
           renderItem={({ item }) => (
             <BookCard book={item} match={matches.get(item.id)} isMine={!!user?.id && item.creator_id === user.id} />
@@ -333,10 +336,10 @@ export default function HomeScreen() {
             <View className="items-center justify-center py-20">
               <Text className="text-5xl mb-4">📚</Text>
               <Text className="font-pmedium text-center text-sm" style={{ color: "rgba(205,205,224,0.4)" }}>
-                {activeTab === "wishlist"
-                  ? t('home.emptyWishlist')
-                  : search
-                    ? t('home.emptySearch', { query: search })
+                {query
+                  ? t('home.emptySearch', { query })
+                  : activeTab === "wishlist"
+                    ? t('home.emptyWishlist')
                     : t('home.emptyFilters')}
               </Text>
             </View>

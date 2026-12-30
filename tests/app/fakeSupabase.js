@@ -9,8 +9,7 @@ export const reset = () => { queue.length = 0; queries.length = 0; invoke.mockRe
 
 const next = () => ({ data: null, error: null, ...queue.shift() });
 
-function query(table) {
-  const record = { table };
+function query(record) {
   queries.push(record);
   const builder = new Proxy({}, {
     get: (_, method) => {
@@ -22,8 +21,8 @@ function query(table) {
 }
 
 export const createClient = () => ({
-  from: query,
-  rpc: async (name, args) => { queries.push({ rpc: name, args }); return next(); },
+  from: (table) => query({ table }),
+  rpc: (name, args) => query({ rpc: name, args }),
   functions: { invoke },
   auth: {},
 });

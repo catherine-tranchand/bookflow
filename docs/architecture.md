@@ -96,7 +96,7 @@ Renaming a book repeats step 4.
 
 Gifts and swaps are always handed over in person and have no price. Sales need a price and a delivery method.
 
-The feed shows books whose status is `available` or `reserved`. Offer, delivery and city filters run in Postgres. Text search on the feed runs on the device; the Search tab calls the Postgres function `search_books`, which matches titles and authors in Cyrillic or Latin letters.
+The feed shows books whose status is `available` or `reserved`. Offer, delivery and city filters run in Postgres. Text search, on the feed and in the Search tab, calls the Postgres function `search_books`, which matches titles and authors in Cyrillic or Latin letters.
 
 The city filter only applies to the "Near me" tab.
 
