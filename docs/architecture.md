@@ -35,8 +35,7 @@ Screens normally go through `lib/`. The exceptions, which use the Supabase clien
 | `lib/` | All data access, one file per topic |
 | `supabase/` | SQL migrations and the Edge Function |
 | `locals/` | Interface text in French, English and Russian |
-| `tests/db/` | Reservation and access-rule tests |
-| `tests/unit/` | Translation checks |
+| `tests/` | Automated tests, see [test-plan.md](test-plan.md) |
 
 ### Routes
 
@@ -162,13 +161,13 @@ Storage has two public buckets: `books` for covers and `avatars` for profile pic
 
 Google sign-in uses native code, so the app needs a development build (`npm run ios` or `npm run android`). Expo Go is not enough.
 
-`npm run test:db` runs against the real Supabase project. It needs two test accounts, described at the top of `tests/db/reservations.test.mjs`.
+`npm test` runs the fast tests. `npm run test:db` runs the database tests against a local Supabase, which needs Docker. See [test-plan.md](test-plan.md).
 
 ## Database migrations
 
 `supabase/migrations/20261201000000_baseline_schema.sql` recreates the schema that was first built in the Supabase dashboard. The later files build on it.
 
-All migrations were applied to the live project on 30 December 2026. Apply new ones with `supabase db push`, after checking them with `--dry-run`.
+All migrations up to `20261230120000_unify_wishlist.sql` were applied to the live project on 30 December 2026. `20261230130000_grant_reservations.sql` is not applied yet; it changes nothing there, because the live project already has those grants. Apply new ones with `supabase db push`, after checking them with `--dry-run`.
 
 Builds from before commit `deaa317` select `users.email`, which the database now refuses, so they cannot load profiles.
 
