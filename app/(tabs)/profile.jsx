@@ -21,7 +21,7 @@ import { GENRE_OPTIONS } from '../../constants/bookOptions';
 
 export default function Profile() {
   const { t } = useTranslation();
-  const { user, setUser, setIsLoggedIn, language, setLanguage } = useGlobalContext();
+  const { user, setUser, setIsLoggedIn, language, setLanguage, setCity } = useGlobalContext();
 
   // genres est un array text[] dans Supabase
   const userGenres = user?.genres ?? [];
@@ -137,6 +137,8 @@ export default function Profile() {
       await signOut();
       setUser(null);
       setIsLoggedIn(false);
+      // The first screen skips itself while a language and a city are saved
+      await Promise.all([setLanguage(null), setCity(null)]);
       router.replace('/');
     } catch (error) {
       Alert.alert(t('common.error'), error.message);
