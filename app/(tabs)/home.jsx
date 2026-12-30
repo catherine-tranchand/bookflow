@@ -4,7 +4,7 @@ import {
   RefreshControl, ActivityIndicator, Modal,
 } from "react-native";
 import { useState, useCallback, useRef } from "react";
-import { useFocusEffect } from "expo-router";
+import { router, useFocusEffect } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { getBooks } from "../../lib/supabase";
@@ -235,11 +235,25 @@ export default function HomeScreen() {
           <Text className="text-white text-2xl font-pbold">
             Book<Text className="text-secondary-100">Flow</Text>
           </Text>
-          <View className="w-9 h-9 rounded-full items-center justify-center" style={{ backgroundColor: "rgba(255,156,1,0.2)" }}>
-            <Text className="text-secondary-100 font-pbold text-sm">
-              {user?.username?.charAt(0).toUpperCase() ?? "?"}
-            </Text>
-          </View>
+          {isLoggedIn ? (
+            <View className="w-9 h-9 rounded-full items-center justify-center" style={{ backgroundColor: "rgba(255,156,1,0.2)" }}>
+              <Text className="text-secondary-100 font-pbold text-sm">
+                {user?.username?.charAt(0).toUpperCase() ?? "?"}
+              </Text>
+            </View>
+          ) : (
+            // Guests have no profile, so this is where they change language and city
+            <TouchableOpacity
+              onPress={() => router.replace({ pathname: "/", params: { change: "1" } })}
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel={t('home.changeLanguageCity')}
+              className="w-9 h-9 rounded-full items-center justify-center"
+              style={{ backgroundColor: "rgba(255,156,1,0.2)" }}
+            >
+              <Text style={{ fontSize: 16 }}>🌐</Text>
+            </TouchableOpacity>
+          )}
         </View>
 
         {/* Search */}

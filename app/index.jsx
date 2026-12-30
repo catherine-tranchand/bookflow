@@ -71,7 +71,7 @@ import { useEffect, useState } from 'react';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ScrollView, Text, View, Image, TouchableOpacity, Alert } from 'react-native';
-import { router, useIsFocused } from 'expo-router';
+import { router, useIsFocused, useLocalSearchParams } from 'expo-router';
 import { useGlobalContext } from '../context/GlobalProvider';
 import CustomButton from '../components/CustomButton';
 import { useTranslation } from 'react-i18next';
@@ -79,17 +79,19 @@ import { LANGUAGES } from '../lib/i18n';
 
 
 export default function Index() {
-  const { isLoading, language: storedLanguage, city: storedCity, setLanguage: saveLanguage } = useGlobalContext();
+  const { isLoading, isLoggedIn, language: storedLanguage, city: storedCity, setLanguage: saveLanguage } = useGlobalContext();
   const { t } = useTranslation();
   const [language, setLanguage] = useState(null);
   const isFocused = useIsFocused();
-  const hasPrefs = Boolean(storedLanguage && storedCity);
+  // `change`: a guest came back to choose again. Signing in from here still leads home.
+  const { change } = useLocalSearchParams();
+  const skip = Boolean(storedLanguage && storedCity) && (!change || isLoggedIn);
 
   useEffect(() => {
     // Language and city already chosen: straight to home, logged in or not.
     // Only while this screen is visible, so it never interrupts a screen pushed on top.
-    if (isFocused && !isLoading && hasPrefs) router.replace('/home');
-  }, [isFocused, isLoading, hasPrefs]);
+    if (isFocused && !isLoading && skip) router.replace('/home');
+  }, [isFocused, isLoading, skip]);
 
   useEffect(() => {
     if (storedLanguage) setLanguage(storedLanguage);
@@ -107,7 +109,7 @@ export default function Index() {
   };
 
   // Avoid flashing the language picker before the redirect
-  if (isLoading || hasPrefs) {
+  if (isLoading || skip) {
     return <SafeAreaView className="bg-primary h-full" />;
   }
 

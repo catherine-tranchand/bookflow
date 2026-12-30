@@ -101,7 +101,8 @@
     "searchPlaceholder": "Title, author…",
     "emptyWishlist": "No book from your wishlist is available right now",
     "emptySearch": "No results for \"{{query}}\"",
-    "emptyFilters": "No books match these filters"
+    "emptyFilters": "No books match these filters",
+    "changeLanguageCity": "Change language or city"
   },
   "search": {
     "hint": "Find a book by title or author, in every city",

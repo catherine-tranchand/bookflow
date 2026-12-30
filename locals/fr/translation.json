@@ -101,7 +101,8 @@
     "searchPlaceholder": "Titre, auteur…",
     "emptyWishlist": "Aucun livre de ta wishlist n'est disponible pour l'instant",
     "emptySearch": "Aucun résultat pour \"{{query}}\"",
-    "emptyFilters": "Aucun livre avec ces filtres"
+    "emptyFilters": "Aucun livre avec ces filtres",
+    "changeLanguageCity": "Changer de langue ou de ville"
   },
   "search": {
     "hint": "Cherche un livre par titre ou auteur, dans toutes les villes",

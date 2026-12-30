@@ -72,7 +72,7 @@ Screens normally go through `lib/`. The exceptions, which use the Supabase clien
 2. Both are stored on the device with AsyncStorage.
 3. The user lands on the home feed. No account is needed to browse it.
 
-On later launches, a user with both values goes straight to the feed. Logging out clears both, so the user chooses again; signing in from the first screen restores them from the profile.
+On later launches, a user with both values goes straight to the feed. Guests can change them with the globe button on the home screen. Logging out clears both, so the user chooses again; signing in from the first screen restores them from the profile.
 
 The interface uses the chosen language, or the device language until one is chosen. Logged-in users can change it by editing their profile. Add new text to all three files in `locals/`; `npm run test:unit` reports missing keys.
 
