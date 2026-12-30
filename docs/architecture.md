@@ -96,7 +96,9 @@ Renaming a book repeats step 4.
 
 Gifts and swaps are always handed over in person and have no price. Sales need a price and a delivery method.
 
-The feed shows books whose status is `available` or `reserved`. Offer, delivery and city filters run in Postgres. Text search on the feed runs on the device; the Search tab queries Postgres.
+The feed shows books whose status is `available` or `reserved`. Offer, delivery and city filters run in Postgres. Text search on the feed runs on the device; the Search tab calls the Postgres function `search_books`, which matches titles and authors in Cyrillic or Latin letters.
+
+The city filter only applies to the "Near me" tab.
 
 ### Reservations
 
@@ -167,7 +169,9 @@ Google sign-in uses native code, so the app needs a development build (`npm run 
 
 `supabase/migrations/20261201000000_baseline_schema.sql` recreates the schema that was first built in the Supabase dashboard. The later files build on it.
 
-All migrations up to `20261230120000_unify_wishlist.sql` were applied to the live project on 30 December 2026. `20261230130000_grant_reservations.sql` is not applied yet; it changes nothing there, because the live project already has those grants. Apply new ones with `supabase db push`, after checking them with `--dry-run`.
+All migrations up to `20261230140000_search_books.sql` were applied to the live project on 30 December 2026.
+
+Apply new ones with `supabase db push`, after checking them with `--dry-run`.
 
 Builds from before commit `deaa317` select `users.email`, which the database now refuses, so they cannot load profiles.
 

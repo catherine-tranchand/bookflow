@@ -1,5 +1,5 @@
-// Offer rules, search and title normalisation.
-import { addBook, searchBooks, updateBook } from '../../lib/supabase';
+// Offer rules and title normalisation.
+import { addBook, updateBook } from '../../lib/supabase';
 import { addWishlistEntries, normalizeBook, setBookInWishlist } from '../../lib/wishlist';
 import { invoke, mockReply, queries, reset } from './fakeSupabase';
 
@@ -17,14 +17,6 @@ test.each(['don', 'echange'])('%s: always in person and without a price', async 
 test('vente: keeps the chosen delivery and price', async () => {
   await addBook({ title: 'Идиот', offerType: 'vente', delivery: 'poste', price: 10, userId: 'u1' });
   expect(queries[0].insert[0]).toMatchObject({ delivery: 'poste', price: 10 });
-});
-
-test('search ignores wildcards and quotes typed by the user', async () => {
-  expect(await searchBooks(' %_*" ')).toEqual([]);
-  expect(queries).toHaveLength(0);
-  mockReply({ data: [] });
-  await searchBooks('Идиот%"');
-  expect(queries[0].or[0]).toBe('title.ilike."%Идиот%",author.ilike."%Идиот%"');
 });
 
 test('the wishlist keeps the original text when normalisation fails', async () => {

@@ -13,6 +13,7 @@ import BookCard from "../../components/BookCard";
 import { CITIES } from '../../constants/cities';
 import { OFFER_OPTIONS, DELIVERY_OPTIONS } from '../../constants/bookOptions';
 import { getWishlistMatches } from '../../lib/wishlist';
+import { feedQuery, usesCity, usesDelivery } from '../../lib/feedFilters';
 import { useRequireAuth } from '../../hooks/useRequireAuth';
 
 // ─── Données filtres ───────────────────────────────────────────────────────────
@@ -38,8 +39,8 @@ const optionLabel = (t, option) => (option.labelKey ? t(option.labelKey) : optio
 
 // "nearby" = city filter; "all" = every city
 const TABS = [
-  { key: "nearby", labelKey: "home.nearby" },
   { key: "all", labelKey: "home.allBooks" },
+  { key: "nearby", labelKey: "home.nearby" },
   { key: "wishlist", labelKey: "home.wishlist" },
 ];
 
@@ -151,7 +152,7 @@ export default function HomeScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [search, setSearch] = useState("");
-  const [activeTab, setActiveTab] = useState("nearby");
+  const [activeTab, setActiveTab] = useState("all");
 
   const [matches, setMatches] = useState(new Map());
 
@@ -165,7 +166,8 @@ export default function HomeScreen() {
 
   // Règle métier : si offre = don ou échange, le filtre Remise n'a pas de sens
   // (c'est forcément mains propres). On le désactive et on force à "all".
-  const deliveryDisabled = selected.offerType === "don" || selected.offerType === "echange";
+  const deliveryDisabled = !usesDelivery(selected.offerType);
+  const cityDisabled = !usesCity(activeTab);
 
   const fetchBooks = useCallback(async () => {
     try {
@@ -173,12 +175,8 @@ export default function HomeScreen() {
       const matchMap = isLoggedIn ? await getWishlistMatches() : new Map();
       setMatches(matchMap);
 
-      let docs = await getBooks({
-        offerType: selected.offerType !== "all" ? selected.offerType : undefined,
-        delivery: selected.delivery !== "all" && !deliveryDisabled ? selected.delivery : undefined,
-        city: activeTab !== "all" && selected.city !== "all" ? selected.city : undefined,
-        // Own books stay in the feed while the catalog is small (marked "Propriétaire")
-      });
+      // Own books stay in the feed while the catalog is small (marked "Propriétaire")
+      let docs = await getBooks(feedQuery(activeTab, selected));
 
       if (activeTab === "wishlist") {
         docs = docs
@@ -193,7 +191,7 @@ export default function HomeScreen() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [selected, activeTab, user?.id, isLoggedIn, deliveryDisabled]);
+  }, [selected, activeTab, user?.id, isLoggedIn]);
 
   useFocusEffect(
     useCallback(() => {
@@ -284,8 +282,9 @@ export default function HomeScreen() {
         />
         <FilterButton
           filterKey="city"
-          selected={selected.city}
+          selected={cityDisabled ? "all" : selected.city}
           onPress={() => setOpenSheet("city")}
+          disabled={cityDisabled}
         />
       </View>
 
